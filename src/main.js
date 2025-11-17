@@ -2,9 +2,35 @@ import './style.css'
 import * as THREE from 'three'
 
 const TOTAL_LAPS = 3
-const TRACK_INNER_RADIUS = 26
-const TRACK_OUTER_RADIUS = 36
-const START_LINE_Z = TRACK_OUTER_RADIUS - 3.5
+const TRACK_WIDTH = 10
+// Start line is at the top of the track (t=0.25, which is at z=35)
+const START_LINE_X = 0
+const START_LINE_Z = 35
+
+// Track path definition - complex oval with turns
+const getTrackCenterPoint = (t) => {
+  // t goes from 0 to 1 around the track
+  // Create an oval with sharp turns and curves
+  const a = 50 // semi-major axis
+  const b = 35 // semi-minor axis
+  
+  // Add variation for more interesting turns
+  const variation = Math.sin(t * Math.PI * 4) * 8
+  
+  const angle = t * Math.PI * 2
+  const x = Math.cos(angle) * (a + variation)
+  const z = Math.sin(angle) * (b + variation * 0.5)
+  
+  return new THREE.Vector3(x, 0, z)
+}
+
+const getTrackNormal = (t) => {
+  const epsilon = 0.01
+  const p1 = getTrackCenterPoint(t - epsilon)
+  const p2 = getTrackCenterPoint(t + epsilon)
+  const tangent = p2.clone().sub(p1).normalize()
+  return new THREE.Vector3(-tangent.z, 0, tangent.x) // Perpendicular to tangent
+}
 
 const app = document.querySelector('#app')
 
@@ -98,42 +124,117 @@ const createGlowRing = (inner, outer, color, height = 0.04, opacity = 0.5) => {
 }
 
 const createTrack = () => {
+  // Large apron/base
   const apron = new THREE.Mesh(
-    new THREE.CircleGeometry(140, 128),
+    new THREE.CircleGeometry(120, 128),
     new THREE.MeshStandardMaterial({ color: 0x050912, roughness: 1 })
   )
   apron.rotation.x = -Math.PI / 2
   apron.receiveShadow = true
   scene.add(apron)
 
-  const midRing = new THREE.Mesh(
-    new THREE.RingGeometry(TRACK_INNER_RADIUS, TRACK_OUTER_RADIUS, 220),
-    new THREE.MeshStandardMaterial({
-      color: 0x11131c,
-      roughness: 0.85,
-      metalness: 0.2,
-      side: THREE.DoubleSide
-    })
-  )
-  midRing.rotation.x = -Math.PI / 2
-  midRing.receiveShadow = true
-  scene.add(midRing)
+  // Create track surface using a shape
+  const trackShape = new THREE.Shape()
+  const segments = 200
+  const innerPoints = []
+  const outerPoints = []
+  
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments
+    const center = getTrackCenterPoint(t)
+    const normal = getTrackNormal(t)
+    
+    const innerPoint = center.clone().add(normal.clone().multiplyScalar(-TRACK_WIDTH / 2))
+    const outerPoint = center.clone().add(normal.clone().multiplyScalar(TRACK_WIDTH / 2))
+    
+    innerPoints.push(new THREE.Vector2(innerPoint.x, innerPoint.z))
+    outerPoints.push(new THREE.Vector2(outerPoint.x, outerPoint.z))
+  }
+  
+  // Create shape from points
+  trackShape.moveTo(outerPoints[0].x, outerPoints[0].y)
+  for (let i = 1; i < outerPoints.length; i++) {
+    trackShape.lineTo(outerPoints[i].x, outerPoints[i].y)
+  }
+  
+  // Add inner hole
+  const innerHole = new THREE.Path()
+  innerHole.moveTo(innerPoints[0].x, innerPoints[0].y)
+  for (let i = 1; i < innerPoints.length; i++) {
+    innerHole.lineTo(innerPoints[i].x, innerPoints[i].y)
+  }
+  innerHole.lineTo(innerPoints[0].x, innerPoints[0].y)
+  trackShape.holes.push(innerHole)
+  
+  const trackGeometry = new THREE.ShapeGeometry(trackShape)
+  const trackMaterial = new THREE.MeshStandardMaterial({
+    color: 0x11131c,
+    roughness: 0.85,
+    metalness: 0.2
+  })
+  const trackMesh = new THREE.Mesh(trackGeometry, trackMaterial)
+  trackMesh.rotation.x = -Math.PI / 2
+  trackMesh.receiveShadow = true
+  scene.add(trackMesh)
 
-  const infield = new THREE.Mesh(
-    new THREE.CircleGeometry(TRACK_INNER_RADIUS - 1.2, 96),
-    new THREE.MeshStandardMaterial({
-      color: 0x070b17,
-      roughness: 1,
-      metalness: 0.05
-    })
-  )
-  infield.rotation.x = -Math.PI / 2
-  infield.receiveShadow = true
-  scene.add(infield)
+  // Infield
+  const infieldShape = new THREE.Shape()
+  infieldShape.moveTo(innerPoints[0].x, innerPoints[0].y)
+  for (let i = 1; i < innerPoints.length; i++) {
+    infieldShape.lineTo(innerPoints[i].x, innerPoints[i].y)
+  }
+  infieldShape.lineTo(innerPoints[0].x, innerPoints[0].y)
+  
+  const infieldGeometry = new THREE.ShapeGeometry(infieldShape)
+  const infieldMaterial = new THREE.MeshStandardMaterial({
+    color: 0x070b17,
+    roughness: 1,
+    metalness: 0.05
+  })
+  const infieldMesh = new THREE.Mesh(infieldGeometry, infieldMaterial)
+  infieldMesh.rotation.x = -Math.PI / 2
+  infieldMesh.receiveShadow = true
+  scene.add(infieldMesh)
 
-  scene.add(createGlowRing(TRACK_INNER_RADIUS - 0.9, TRACK_INNER_RADIUS - 0.2, 0x01dbff))
-  scene.add(createGlowRing(TRACK_OUTER_RADIUS + 0.1, TRACK_OUTER_RADIUS + 0.8, 0xff47d1, 0.05, 0.45))
+  // Glow rings along track edges
+  for (let i = 0; i < segments; i += 20) {
+    const t = i / segments
+    const center = getTrackCenterPoint(t)
+    const normal = getTrackNormal(t)
+    
+    const innerPos = center.clone().add(normal.clone().multiplyScalar(-TRACK_WIDTH / 2 - 0.2))
+    const outerPos = center.clone().add(normal.clone().multiplyScalar(TRACK_WIDTH / 2 + 0.2))
+    
+    const innerGlow = new THREE.Mesh(
+      new THREE.RingGeometry(0.1, 0.3, 16),
+      new THREE.MeshStandardMaterial({
+        color: 0x01dbff,
+        emissive: 0x01dbff,
+        emissiveIntensity: 0.6,
+        transparent: true,
+        opacity: 0.5
+      })
+    )
+    innerGlow.rotation.x = -Math.PI / 2
+    innerGlow.position.set(innerPos.x, 0.04, innerPos.z)
+    scene.add(innerGlow)
+    
+    const outerGlow = new THREE.Mesh(
+      new THREE.RingGeometry(0.1, 0.3, 16),
+      new THREE.MeshStandardMaterial({
+        color: 0xff47d1,
+        emissive: 0xff47d1,
+        emissiveIntensity: 0.6,
+        transparent: true,
+        opacity: 0.45
+      })
+    )
+    outerGlow.rotation.x = -Math.PI / 2
+    outerGlow.position.set(outerPos.x, 0.05, outerPos.z)
+    scene.add(outerGlow)
+  }
 
+  // Start line at START_LINE_X, START_LINE_Z
   const startLine = new THREE.Group()
   const base = new THREE.Mesh(
     new THREE.PlaneGeometry(10, 3),
@@ -161,7 +262,13 @@ const createTrack = () => {
     startLine.add(tile)
   }
 
-  startLine.position.z = START_LINE_Z
+  // Position start line at the top of the track, perpendicular to track direction
+  const startT = 0.25 // Top of track (z is maximum)
+  const startCenter = getTrackCenterPoint(startT)
+  const startNormal = getTrackNormal(startT)
+  startLine.position.set(startCenter.x, 0, startCenter.z)
+  // Rotate to be perpendicular to track (along the normal)
+  startLine.rotation.y = Math.atan2(startNormal.x, startNormal.z)
   scene.add(startLine)
 }
 
@@ -181,11 +288,12 @@ const createLightTowers = () => {
     roughness: 0.2
   })
 
+  // Place towers around the track
   const positions = [
-    [TRACK_OUTER_RADIUS + 6, TRACK_OUTER_RADIUS + 6],
-    [-TRACK_OUTER_RADIUS - 6, TRACK_OUTER_RADIUS + 6],
-    [TRACK_OUTER_RADIUS + 6, -TRACK_OUTER_RADIUS - 6],
-    [-TRACK_OUTER_RADIUS - 6, -TRACK_OUTER_RADIUS - 6]
+    [60, 0],
+    [-60, 0],
+    [0, 45],
+    [0, -45]
   ]
 
   positions.forEach(([x, z]) => {
@@ -218,10 +326,10 @@ const createBillboards = () => {
 
   const geometry = new THREE.BoxGeometry(0.5, 5, 12)
   const positions = [
-    [0, -TRACK_OUTER_RADIUS - 8],
-    [0, TRACK_OUTER_RADIUS + 8],
-    [TRACK_OUTER_RADIUS + 9, 0],
-    [-TRACK_OUTER_RADIUS - 9, 0]
+    [0, -50],
+    [0, 50],
+    [65, 0],
+    [-65, 0]
   ]
 
   positions.forEach(([x, z], index) => {
@@ -245,17 +353,16 @@ const createArrows = () => {
     roughness: 0.2
   })
 
-  const placements = [
-    [TRACK_INNER_RADIUS + 1.5, 0],
-    [-TRACK_INNER_RADIUS - 1.5, 0],
-    [0, TRACK_INNER_RADIUS + 1.5],
-    [0, -TRACK_INNER_RADIUS - 1.5]
-  ]
-
-  placements.forEach(([x, z]) => {
+  // Place arrows along the track
+  for (let i = 0; i < 8; i++) {
+    const t = i / 8
+    const center = getTrackCenterPoint(t)
+    const normal = getTrackNormal(t)
+    const innerPos = center.clone().add(normal.clone().multiplyScalar(-TRACK_WIDTH / 2 - 2))
+    
     const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial.clone())
-    arrow.position.set(x, 0.7, z)
-    arrow.rotation.y = Math.random() * Math.PI
+    arrow.position.set(innerPos.x, 0.7, innerPos.z)
+    arrow.rotation.y = Math.atan2(normal.z, normal.x) + Math.PI / 2
     scene.add(arrow)
     floatingObjects.push({
       mesh: arrow,
@@ -264,7 +371,7 @@ const createArrows = () => {
       speed: 1 + Math.random(),
       phase: Math.random() * Math.PI * 2
     })
-  })
+  }
 }
 
 createTrack()
@@ -280,7 +387,7 @@ const timeLabel = document.querySelector('[data-time]')
 
 const pressedKeys = new Set()
 const upAxis = new THREE.Vector3(0, 1, 0)
-const cameraOffset = new THREE.Vector3(0, 7, 15)
+const cameraOffset = new THREE.Vector3(0, 7, -15) // Behind kart (negative Z = behind when kart faces +X)
 const lookOffset = new THREE.Vector3(0, 2.4, 0)
 
 const kart = new THREE.Group()
@@ -345,7 +452,7 @@ const createKart = () => {
 scene.add(createKart())
 
 const state = {
-  heading: -Math.PI / 2,
+  heading: 0, // Will be set to match track direction at start
   speed: 0,
   lap: 1,
   finished: false
@@ -363,7 +470,7 @@ let hasLeftStartZone = false
 const previousPosition = new THREE.Vector3()
 
 const resetKart = () => {
-  state.heading = -Math.PI / 2
+  state.heading = 0 // Kart points along +X initially (nose direction)
   state.speed = 0
   state.lap = 1
   state.finished = false
@@ -373,7 +480,15 @@ const resetKart = () => {
   boostState.active = false
   boostState.cooldown = 0
   boostState.timer = 0
-  kart.position.set(0, 0.6, START_LINE_Z - 0.5)
+  // Position kart at start line, slightly behind it
+  const startT = 0.25
+  const startCenter = getTrackCenterPoint(startT)
+  const startNormal = getTrackNormal(startT)
+  const startTangent = new THREE.Vector3(-startNormal.z, 0, startNormal.x)
+  kart.position.copy(startCenter).add(startTangent.clone().multiplyScalar(-0.5))
+  kart.position.y = 0.6
+  // Set heading to match track direction (tangent direction)
+  state.heading = Math.atan2(startTangent.z, startTangent.x)
   kart.rotation.y = state.heading
   previousPosition.copy(kart.position)
   statusLabel?.classList.remove('status--finished')
@@ -403,31 +518,57 @@ const updateHud = () => {
 resetKart()
 
 const clampToTrack = () => {
-  const distance = Math.sqrt(kart.position.x ** 2 + kart.position.z ** 2)
-  if (distance === 0) return
-  const normal = new THREE.Vector3(kart.position.x / distance, 0, kart.position.z / distance)
-
-  const innerLimit = TRACK_INNER_RADIUS + 0.8
-  const outerLimit = TRACK_OUTER_RADIUS - 1
-
-  if (distance < innerLimit) {
-    const push = innerLimit - distance
+  // Find closest point on track centerline
+  let closestT = 0
+  let minDist = Infinity
+  
+  // Sample track to find closest point
+  for (let i = 0; i <= 200; i++) {
+    const t = i / 200
+    const centerPoint = getTrackCenterPoint(t)
+    const dist = kart.position.distanceTo(centerPoint)
+    if (dist < minDist) {
+      minDist = dist
+      closestT = t
+    }
+  }
+  
+  const centerPoint = getTrackCenterPoint(closestT)
+  const normal = getTrackNormal(closestT)
+  const toKart = kart.position.clone().sub(centerPoint)
+  const distanceFromCenter = toKart.dot(normal)
+  
+  const halfWidth = TRACK_WIDTH / 2
+  const innerLimit = -halfWidth + 0.8
+  const outerLimit = halfWidth - 1
+  
+  if (distanceFromCenter < innerLimit) {
+    const push = innerLimit - distanceFromCenter
     kart.position.addScaledVector(normal, push)
     state.speed *= 0.7
-  } else if (distance > outerLimit) {
-    const push = distance - outerLimit
+  } else if (distanceFromCenter > outerLimit) {
+    const push = distanceFromCenter - outerLimit
     kart.position.addScaledVector(normal, -push)
     state.speed *= 0.7
   }
 }
 
 const updateLapProgress = () => {
-  if (kart.position.z < START_LINE_Z - 4) {
+  // Check if kart has left start zone (moved forward from start line)
+  const startCenter = new THREE.Vector3(START_LINE_X, 0, START_LINE_Z)
+  const distFromStart = kart.position.distanceTo(startCenter)
+  
+  if (distFromStart > 8) {
     hasLeftStartZone = true
   }
 
-  const crossed =
-    previousPosition.z < START_LINE_Z && kart.position.z >= START_LINE_Z && Math.abs(kart.position.x) < 5
+  // Check if kart crossed start line (coming from behind and now in front)
+  const prevDist = previousPosition.distanceTo(startCenter)
+  const currDist = kart.position.distanceTo(startCenter)
+  const prevBehind = previousPosition.z < START_LINE_Z
+  const currAhead = kart.position.z >= START_LINE_Z
+  
+  const crossed = prevBehind && currAhead && Math.abs(kart.position.x - START_LINE_X) < 5 && distFromStart < 8
 
   if (crossed && hasLeftStartZone && !state.finished) {
     if (!raceStarted) {
@@ -514,7 +655,8 @@ const applyKartPhysics = (delta) => {
     }
   }
 
-  const forwardVector = new THREE.Vector3(Math.sin(state.heading), 0, Math.cos(state.heading))
+  // Forward vector: heading 0 = +X (nose direction), rotate around Y axis
+  const forwardVector = new THREE.Vector3(Math.cos(state.heading), 0, Math.sin(state.heading))
   kart.position.addScaledVector(forwardVector, state.speed * delta)
   kart.rotation.y = state.heading
 
@@ -523,10 +665,13 @@ const applyKartPhysics = (delta) => {
 }
 
 const updateCamera = (delta) => {
+  // Rotate camera offset around Y axis based on kart heading
   const offset = cameraOffset.clone().applyAxisAngle(upAxis, state.heading)
   const desired = kart.position.clone().add(offset)
   camera.position.lerp(desired, 1 - Math.pow(0.001, delta))
-  camera.lookAt(kart.position.clone().add(lookOffset))
+  // Look ahead of kart in the direction it's facing
+  const lookAhead = new THREE.Vector3(Math.cos(state.heading), 0, Math.sin(state.heading)).multiplyScalar(5)
+  camera.lookAt(kart.position.clone().add(lookOffset).add(lookAhead))
 }
 
 const updateDecorations = (delta) => {
