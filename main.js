@@ -3,28 +3,40 @@ import * as THREE from 'three';
 // Game state
 const gameState = {
     player: {
-        position: new THREE.Vector3(0, 2, 0),
+        position: new THREE.Vector3(0, 1, 0),
         velocity: new THREE.Vector3(0, 0, 0),
-        speed: 0.1,
+        speed: 0.15,
         jumpForce: 0.4,
         onGround: false,
-        rotation: 0
+        rotation: 0,
+        health: 100
     },
     camera: {
         distance: 8,
-        height: 4,
+        height: 3,
         rotationY: 0,
         rotationX: 0.3
     },
     keys: {},
+    mouse: { x: 0, y: 0 },
     gravity: -0.015,
-    pointerLocked: false
+    pointerLocked: false,
+    score: 0,
+    paintProjectiles: [],
+    enemies: [],
+    paintSplats: [],
+    paintCoverage: 0,
+    gameStarted: false
 };
+
+// Player colors
+const PLAYER_COLOR = 0xff6b9d; // Pink
+const ENEMY_COLOR = 0x4ecdc4; // Cyan
 
 // Scene setup
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 20, 80);
+scene.background = new THREE.Color(0x2a2a3a);
+scene.fog = new THREE.Fog(0x2a2a3a, 30, 100);
 
 // Camera setup
 const camera = new THREE.PerspectiveCamera(
@@ -56,21 +68,45 @@ directionalLight.shadow.mapSize.width = 2048;
 directionalLight.shadow.mapSize.height = 2048;
 scene.add(directionalLight);
 
-// Ground
-const groundGeometry = new THREE.BoxGeometry(100, 1, 100);
+// Create ground with paintable texture
+const groundSize = 100;
+const groundSegments = 100;
+const groundGeometry = new THREE.PlaneGeometry(groundSize, groundSize, groundSegments, groundSegments);
+
+// Initialize paint texture with transparent base
+const paintTextureData = new Uint8Array(groundSegments * groundSegments * 4);
+for (let i = 0; i < paintTextureData.length; i += 4) {
+    paintTextureData[i] = 74;     // R (base color)
+    paintTextureData[i + 1] = 74; // G
+    paintTextureData[i + 2] = 90; // B
+    paintTextureData[i + 3] = 255; // A
+}
+
+const paintTexture = new THREE.DataTexture(
+    paintTextureData,
+    groundSegments,
+    groundSegments,
+    THREE.RGBAFormat
+);
+paintTexture.needsUpdate = true;
+
 const groundMaterial = new THREE.MeshStandardMaterial({
-    color: 0x4a7c59,
+    map: paintTexture,
     roughness: 0.8
 });
 const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-ground.position.y = -0.5;
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = 0;
 ground.receiveShadow = true;
 scene.add(ground);
+
+// Paint coverage data
+const paintData = new Array(groundSegments * groundSegments).fill(0); // 0 = no paint, 1 = player paint, 2 = enemy paint
 
 // Platforms
 const platforms = [];
 
-function createPlatform(x, y, z, width, height, depth, color = 0x8b4513) {
+function createPlatform(x, y, z, width, height, depth, color = 0x6a6a7a) {
     const geometry = new THREE.BoxGeometry(width, height, depth);
     const material = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
     const platform = new THREE.Mesh(geometry, material);
@@ -92,58 +128,266 @@ function createPlatform(x, y, z, width, height, depth, color = 0x8b4513) {
     return platform;
 }
 
-// Create platforms - scattered across a larger map
-createPlatform(5, 1, 0, 4, 0.5, 4, 0x8b4513);
-createPlatform(10, 2, 5, 4, 0.5, 4, 0xa0522d);
-createPlatform(0, 1.5, -8, 6, 0.5, 4, 0x8b4513);
-createPlatform(-8, 2.5, -5, 4, 0.5, 4, 0xa0522d);
-createPlatform(-5, 1, 8, 5, 0.5, 5, 0x8b4513);
-createPlatform(8, 3, -8, 4, 0.5, 4, 0xa0522d);
-
-// Additional platforms for larger map
-createPlatform(15, 1.5, -10, 5, 0.5, 5, 0x8b4513);
-createPlatform(-15, 2, 10, 4, 0.5, 4, 0xa0522d);
-createPlatform(-12, 3, -12, 4, 0.5, 4, 0x8b4513);
-createPlatform(18, 2.5, 8, 5, 0.5, 4, 0xa0522d);
-createPlatform(20, 1, 15, 4, 0.5, 4, 0x8b4513);
-createPlatform(-18, 1.5, -8, 5, 0.5, 5, 0xa0522d);
-createPlatform(12, 4, -15, 4, 0.5, 4, 0x8b4513);
-createPlatform(-10, 1, 15, 6, 0.5, 4, 0xa0522d);
-createPlatform(25, 3, 0, 4, 0.5, 4, 0x8b4513);
-createPlatform(-20, 2.5, 5, 5, 0.5, 5, 0xa0522d);
-createPlatform(8, 2, 20, 4, 0.5, 4, 0x8b4513);
-createPlatform(-8, 3.5, -18, 4, 0.5, 4, 0xa0522d);
-createPlatform(0, 2, 22, 5, 0.5, 5, 0x8b4513);
-createPlatform(15, 1, -20, 4, 0.5, 4, 0xa0522d);
-createPlatform(-25, 1.5, -2, 5, 0.5, 4, 0x8b4513);
+// Create colorful platforms
+createPlatform(5, 1, 0, 4, 0.5, 4, 0xff6b9d);
+createPlatform(10, 2, 5, 4, 0.5, 4, 0x4ecdc4);
+createPlatform(0, 1.5, -8, 6, 0.5, 4, 0xffe66d);
+createPlatform(-8, 2.5, -5, 4, 0.5, 4, 0x95e1d3);
+createPlatform(-5, 1, 8, 5, 0.5, 5, 0xff6b9d);
+createPlatform(8, 3, -8, 4, 0.5, 4, 0x4ecdc4);
+createPlatform(15, 1.5, -10, 5, 0.5, 5, 0xffe66d);
+createPlatform(-15, 2, 10, 4, 0.5, 4, 0x95e1d3);
+createPlatform(-12, 3, -12, 4, 0.5, 4, 0xff6b9d);
+createPlatform(18, 2.5, 8, 5, 0.5, 4, 0x4ecdc4);
 
 // Add ground as a platform
 platforms.push({
     mesh: ground,
     bounds: {
-        minX: -50,
-        maxX: 50,
+        minX: -groundSize / 2,
+        maxX: groundSize / 2,
         minY: -1,
-        maxY: 0,
-        minZ: -50,
-        maxZ: 50
+        maxY: 0.1,
+        minZ: -groundSize / 2,
+        maxZ: groundSize / 2
     }
 });
 
 // Player
-const playerGeometry = new THREE.CapsuleGeometry(0.5, 1, 8, 16);
-const playerMaterial = new THREE.MeshStandardMaterial({ color: 0xff6b6b });
+const playerGeometry = new THREE.CapsuleGeometry(0.5, 1.5, 8, 16);
+const playerMaterial = new THREE.MeshStandardMaterial({ 
+    color: PLAYER_COLOR,
+    emissive: PLAYER_COLOR,
+    emissiveIntensity: 0.3
+});
 const player = new THREE.Mesh(playerGeometry, playerMaterial);
 player.castShadow = true;
 scene.add(player);
 
-// Player direction indicator
-const indicatorGeometry = new THREE.ConeGeometry(0.3, 0.6, 8);
-const indicatorMaterial = new THREE.MeshStandardMaterial({ color: 0xffff00 });
-const indicator = new THREE.Mesh(indicatorGeometry, indicatorMaterial);
-indicator.rotation.x = Math.PI / 2;
-indicator.position.z = 0.8;
-player.add(indicator);
+// Player weapon
+const weaponGroup = new THREE.Group();
+const weaponGeometry = new THREE.CylinderGeometry(0.1, 0.15, 1, 8);
+const weaponMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
+const weapon = new THREE.Mesh(weaponGeometry, weaponMaterial);
+weapon.rotation.x = Math.PI / 2;
+weapon.position.set(0.6, 0.3, 0);
+weaponGroup.add(weapon);
+player.add(weaponGroup);
+
+// Shooting
+let shootCooldown = 0;
+const shootRate = 5; // shots per second
+
+function shootPaint() {
+    if (shootCooldown > 0) return;
+    
+    shootCooldown = 1 / shootRate;
+    
+    const raycaster = new THREE.Raycaster();
+    const direction = new THREE.Vector3();
+    camera.getWorldDirection(direction);
+    
+    const projectileGeometry = new THREE.SphereGeometry(0.15, 8, 8);
+    const projectileMaterial = new THREE.MeshStandardMaterial({
+        color: PLAYER_COLOR,
+        emissive: PLAYER_COLOR,
+        emissiveIntensity: 0.8
+    });
+    const projectile = new THREE.Mesh(projectileGeometry, projectileMaterial);
+    
+    const startPos = player.position.clone();
+    startPos.y += 1;
+    projectile.position.copy(startPos);
+    
+    const velocity = direction.clone().multiplyScalar(0.8);
+    projectile.userData = {
+        velocity: velocity,
+        color: PLAYER_COLOR,
+        owner: 'player',
+        lifetime: 2.0
+    };
+    
+    scene.add(projectile);
+    gameState.paintProjectiles.push(projectile);
+}
+
+// Enemy class
+class Enemy {
+    constructor(x, z) {
+        this.position = new THREE.Vector3(x, 1, z);
+        this.velocity = new THREE.Vector3(0, 0, 0);
+        this.rotation = Math.random() * Math.PI * 2;
+        this.speed = 0.05;
+        this.health = 50;
+        this.shootTimer = 0;
+        this.directionChangeTimer = 0;
+        this.targetDirection = new THREE.Vector3(
+            (Math.random() - 0.5) * 2,
+            0,
+            (Math.random() - 0.5) * 2
+        ).normalize();
+        
+        const enemyGeometry = new THREE.CapsuleGeometry(0.5, 1.5, 8, 16);
+        const enemyMaterial = new THREE.MeshStandardMaterial({
+            color: ENEMY_COLOR,
+            emissive: ENEMY_COLOR,
+            emissiveIntensity: 0.3
+        });
+        this.mesh = new THREE.Mesh(enemyGeometry, enemyMaterial);
+        this.mesh.castShadow = true;
+        this.mesh.position.copy(this.position);
+        scene.add(this.mesh);
+    }
+    
+    update(delta) {
+        // Movement
+        this.directionChangeTimer -= delta;
+        if (this.directionChangeTimer <= 0) {
+            this.targetDirection = new THREE.Vector3(
+                (Math.random() - 0.5) * 2,
+                0,
+                (Math.random() - 0.5) * 2
+            ).normalize();
+            this.directionChangeTimer = 2 + Math.random() * 3;
+        }
+        
+        this.position.x += this.targetDirection.x * this.speed;
+        this.position.z += this.targetDirection.z * this.speed;
+        
+        // Keep within bounds
+        const bounds = 40;
+        if (Math.abs(this.position.x) > bounds) this.targetDirection.x *= -1;
+        if (Math.abs(this.position.z) > bounds) this.targetDirection.z *= -1;
+        
+        this.rotation = Math.atan2(this.targetDirection.x, this.targetDirection.z);
+        this.mesh.position.copy(this.position);
+        this.mesh.rotation.y = this.rotation;
+        
+        // Shooting
+        this.shootTimer -= delta;
+        const distanceToPlayer = this.position.distanceTo(gameState.player.position);
+        if (distanceToPlayer < 20 && this.shootTimer <= 0) {
+            this.shoot();
+            this.shootTimer = 1.5 + Math.random();
+        }
+    }
+    
+    shoot() {
+        const direction = new THREE.Vector3();
+        direction.subVectors(gameState.player.position, this.position);
+        direction.y = 0;
+        direction.normalize();
+        
+        const projectileGeometry = new THREE.SphereGeometry(0.15, 8, 8);
+        const projectileMaterial = new THREE.MeshStandardMaterial({
+            color: ENEMY_COLOR,
+            emissive: ENEMY_COLOR,
+            emissiveIntensity: 0.8
+        });
+        const projectile = new THREE.Mesh(projectileGeometry, projectileMaterial);
+        
+        const startPos = this.position.clone();
+        startPos.y += 1;
+        projectile.position.copy(startPos);
+        
+        const velocity = direction.clone().multiplyScalar(0.6);
+        projectile.userData = {
+            velocity: velocity,
+            color: ENEMY_COLOR,
+            owner: 'enemy',
+            lifetime: 2.0
+        };
+        
+        scene.add(projectile);
+        gameState.paintProjectiles.push(projectile);
+    }
+    
+    takeDamage(amount) {
+        this.health -= amount;
+        if (this.health <= 0) {
+            this.destroy();
+            return true;
+        }
+        return false;
+    }
+    
+    destroy() {
+        scene.remove(this.mesh);
+        gameState.score += 100;
+        updateUI();
+    }
+}
+
+// Create enemies
+function spawnEnemies(count = 5) {
+    for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 / count) * i;
+        const distance = 15 + Math.random() * 10;
+        const x = Math.cos(angle) * distance;
+        const z = Math.sin(angle) * distance;
+        gameState.enemies.push(new Enemy(x, z));
+    }
+}
+
+// Paint splat creation
+function createPaintSplat(position, color, owner) {
+    const splatGeometry = new THREE.CircleGeometry(1, 16);
+    const splatMaterial = new THREE.MeshStandardMaterial({
+        color: color,
+        emissive: color,
+        emissiveIntensity: 0.5,
+        side: THREE.DoubleSide
+    });
+    const splat = new THREE.Mesh(splatGeometry, splatMaterial);
+    splat.rotation.x = -Math.PI / 2;
+    splat.position.copy(position);
+    splat.position.y = 0.01;
+    scene.add(splat);
+    gameState.paintSplats.push({ mesh: splat, owner });
+    
+    // Update paint coverage texture
+    updatePaintCoverage(position, owner);
+}
+
+function updatePaintCoverage(position, owner) {
+    const gridX = Math.floor((position.x + groundSize / 2) / groundSize * groundSegments);
+    const gridZ = Math.floor((position.z + groundSize / 2) / groundSize * groundSegments);
+    
+    const radius = 4;
+    for (let dx = -radius; dx <= radius; dx++) {
+        for (let dz = -radius; dz <= radius; dz++) {
+            const x = gridX + dx;
+            const z = gridZ + dz;
+            if (x >= 0 && x < groundSegments && z >= 0 && z < groundSegments) {
+                const dist = Math.sqrt(dx * dx + dz * dz);
+                if (dist <= radius) {
+                    const index = z * groundSegments + x;
+                    const oldOwner = paintData[index];
+                    paintData[index] = owner === 'player' ? 1 : 2;
+                    
+                    // Update texture with smooth blending
+                    const pixelIndex = index * 4;
+                    const color = owner === 'player' ? PLAYER_COLOR : ENEMY_COLOR;
+                    const alpha = Math.max(0, 1 - dist / radius);
+                    
+                    // Blend colors
+                    if (oldOwner !== paintData[index]) {
+                        paintTexture.image.data[pixelIndex] = (color >> 16) & 0xff;
+                        paintTexture.image.data[pixelIndex + 1] = (color >> 8) & 0xff;
+                        paintTexture.image.data[pixelIndex + 2] = color & 0xff;
+                        paintTexture.image.data[pixelIndex + 3] = 255;
+                    }
+                }
+            }
+        }
+    }
+    paintTexture.needsUpdate = true;
+    
+    // Calculate coverage percentage
+    const playerPainted = paintData.filter(v => v === 1).length;
+    gameState.paintCoverage = Math.floor((playerPainted / paintData.length) * 100);
+    updateUI();
+}
 
 // Input handling
 window.addEventListener('keydown', (e) => {
@@ -158,9 +402,20 @@ window.addEventListener('keyup', (e) => {
     gameState.keys[e.code] = false;
 });
 
-// Pointer lock
-renderer.domElement.addEventListener('click', () => {
-    renderer.domElement.requestPointerLock();
+let isShooting = false;
+renderer.domElement.addEventListener('mousedown', (e) => {
+    if (e.button === 0 && gameState.pointerLocked) {
+        isShooting = true;
+    }
+    if (!gameState.pointerLocked) {
+        renderer.domElement.requestPointerLock();
+    }
+});
+
+renderer.domElement.addEventListener('mouseup', (e) => {
+    if (e.button === 0) {
+        isShooting = false;
+    }
 });
 
 document.addEventListener('pointerlockchange', () => {
@@ -184,13 +439,11 @@ function checkCollisions() {
         const playerTop = gameState.player.position.y + 1;
         const playerRadius = 0.5;
 
-        // Check if player is within platform bounds horizontally
         if (gameState.player.position.x + playerRadius > platform.bounds.minX &&
             gameState.player.position.x - playerRadius < platform.bounds.maxX &&
             gameState.player.position.z + playerRadius > platform.bounds.minZ &&
             gameState.player.position.z - playerRadius < platform.bounds.maxZ) {
 
-            // Check vertical collision
             if (playerBottom <= platform.bounds.maxY &&
                 playerBottom >= platform.bounds.minY &&
                 gameState.player.velocity.y <= 0) {
@@ -212,60 +465,139 @@ function updateCamera() {
     cameraOffset.z = Math.cos(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX) * distance;
 
     camera.position.copy(gameState.player.position).add(cameraOffset);
-
-    // Prevent camera from going below ground level (y = 0)
-    const minCameraHeight = 0.5;
-    if (camera.position.y < minCameraHeight) {
-        camera.position.y = minCameraHeight;
-    }
-
     camera.lookAt(gameState.player.position);
 }
 
+// Update projectiles
+function updateProjectiles(delta) {
+    for (let i = gameState.paintProjectiles.length - 1; i >= 0; i--) {
+        const projectile = gameState.paintProjectiles[i];
+        const data = projectile.userData;
+        
+        // Update position
+        projectile.position.add(data.velocity.clone().multiplyScalar(delta * 60));
+        
+        // Update lifetime
+        data.lifetime -= delta;
+        if (data.lifetime <= 0) {
+            scene.remove(projectile);
+            gameState.paintProjectiles.splice(i, 1);
+            continue;
+        }
+        
+        // Check collision with ground
+        if (projectile.position.y <= 0.5) {
+            createPaintSplat(projectile.position, data.color, data.owner);
+            scene.remove(projectile);
+            gameState.paintProjectiles.splice(i, 1);
+            continue;
+        }
+        
+        // Check collision with player
+        if (data.owner === 'enemy') {
+            const distance = projectile.position.distanceTo(gameState.player.position);
+            if (distance < 1) {
+                gameState.player.health -= 5;
+                updateUI();
+                scene.remove(projectile);
+                gameState.paintProjectiles.splice(i, 1);
+                if (gameState.player.health <= 0) {
+                    // Game over
+                    alert('Game Over! Score: ' + gameState.score);
+                    location.reload();
+                }
+                continue;
+            }
+        }
+        
+        // Check collision with enemies
+        if (data.owner === 'player') {
+            for (let j = gameState.enemies.length - 1; j >= 0; j--) {
+                const enemy = gameState.enemies[j];
+                const distance = projectile.position.distanceTo(enemy.position);
+                if (distance < 1) {
+                    if (enemy.takeDamage(10)) {
+                        gameState.enemies.splice(j, 1);
+                    }
+                    scene.remove(projectile);
+                    gameState.paintProjectiles.splice(i, 1);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+// Update UI
+function updateUI() {
+    document.getElementById('score').textContent = gameState.score;
+    document.getElementById('enemies').textContent = gameState.enemies.length;
+    document.getElementById('coverage').textContent = gameState.paintCoverage + '%';
+    const healthFill = document.getElementById('healthFill');
+    if (healthFill) {
+        healthFill.style.width = Math.max(0, gameState.player.health) + '%';
+    }
+}
+
+// Start screen
+document.getElementById('startButton').addEventListener('click', () => {
+    document.getElementById('startScreen').style.display = 'none';
+    gameState.gameStarted = true;
+    spawnEnemies(5);
+    renderer.domElement.requestPointerLock();
+});
+
 // Game loop
+const clock = new THREE.Clock();
+
 function animate() {
     requestAnimationFrame(animate);
+    
+    if (!gameState.gameStarted) {
+        renderer.render(scene, camera);
+        return;
+    }
+    
+    const delta = clock.getDelta();
+    
+    // Shooting
+    if (isShooting && gameState.pointerLocked) {
+        shootPaint();
+    }
+    if (shootCooldown > 0) {
+        shootCooldown -= delta;
+    }
 
-    // Movement - relative to camera direction
+    // Movement
     const moveDirection = new THREE.Vector3();
 
-    if (gameState.keys['KeyW']) moveDirection.z += 1;  // Forward
-    if (gameState.keys['KeyS']) moveDirection.z -= 1;  // Backward
-    if (gameState.keys['KeyA']) moveDirection.x -= 1;  // Left
-    if (gameState.keys['KeyD']) moveDirection.x += 1;  // Right
+    if (gameState.keys['KeyW']) moveDirection.z += 1;
+    if (gameState.keys['KeyS']) moveDirection.z -= 1;
+    if (gameState.keys['KeyA']) moveDirection.x -= 1;
+    if (gameState.keys['KeyD']) moveDirection.x += 1;
 
     if (moveDirection.length() > 0) {
         moveDirection.normalize();
-
-        // Use camera's Y rotation to determine forward direction
         const angle = gameState.camera.rotationY;
-
-        // Calculate forward and right vectors based on camera rotation
         const forward = new THREE.Vector3(-Math.sin(angle), 0, -Math.cos(angle));
         const right = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
-
-        // Calculate movement in world space
         const worldMoveDirection = new THREE.Vector3();
         worldMoveDirection.addScaledVector(forward, moveDirection.z);
         worldMoveDirection.addScaledVector(right, moveDirection.x);
         worldMoveDirection.normalize();
-
-        // Apply movement
         gameState.player.position.x += worldMoveDirection.x * gameState.player.speed;
         gameState.player.position.z += worldMoveDirection.z * gameState.player.speed;
-
-        // Rotate player to face movement direction
         gameState.player.rotation = Math.atan2(worldMoveDirection.x, worldMoveDirection.z);
     }
 
-    // Apply gravity
+    // Gravity
     gameState.player.velocity.y += gameState.gravity;
     gameState.player.position.y += gameState.player.velocity.y;
 
-    // Check collisions
+    // Collisions
     checkCollisions();
 
-    // Prevent falling through the world
+    // Prevent falling
     if (gameState.player.position.y < -10) {
         gameState.player.position.set(0, 5, 0);
         gameState.player.velocity.set(0, 0, 0);
@@ -275,8 +607,23 @@ function animate() {
     player.position.copy(gameState.player.position);
     player.rotation.y = gameState.player.rotation;
 
+    // Update enemies
+    gameState.enemies.forEach(enemy => enemy.update(delta));
+
+    // Update projectiles
+    updateProjectiles(delta);
+
     // Update camera
     updateCamera();
+
+    // Spawn more enemies if needed
+    if (gameState.enemies.length < 3 && Math.random() < 0.01) {
+        const angle = Math.random() * Math.PI * 2;
+        const distance = 20 + Math.random() * 10;
+        const x = Math.cos(angle) * distance;
+        const z = Math.sin(angle) * distance;
+        gameState.enemies.push(new Enemy(x, z));
+    }
 
     // Render
     renderer.render(scene, camera);
