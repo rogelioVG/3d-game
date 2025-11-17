@@ -1,28 +1,47 @@
 import './style.css'
 import * as THREE from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+
+const TOTAL_LAPS = 3
+const TRACK_INNER_RADIUS = 26
+const TRACK_OUTER_RADIUS = 36
+const START_LINE_Z = TRACK_OUTER_RADIUS - 3.5
 
 const app = document.querySelector('#app')
 
 app.innerHTML = `
-  <canvas id="farm-canvas"></canvas>
+  <canvas id="race-canvas"></canvas>
   <section class="hud">
     <div class="hud__header">
-      <h1>Granjita interactiva</h1>
-      <p class="status" data-status>Haz clic en el caballo para montarlo.</p>
+      <h1>Neon Circuit Sprint</h1>
+      <p class="status" data-status>Tap accelerate to roll off the grid.</p>
     </div>
-    <p data-tip>Usa el mouse para explorar. Presiona <kbd>Esc</kbd> para bajar del caballo.</p>
-    <ul class="actions">
-      <li><strong>W / ↑</strong> Avanza</li>
-      <li><strong>S / ↓</strong> Retrocede suave</li>
-      <li><strong>A / ←</strong> Gira a la izquierda</li>
-      <li><strong>D / →</strong> Gira a la derecha</li>
-      <li><strong>Espacio</strong> Galope más rápido</li>
+    <div class="hud__stats">
+      <div class="stat speedometer">
+        <span>Speed</span>
+        <strong data-speed>0 km/h</strong>
+      </div>
+      <div class="stat">
+        <span>Lap</span>
+        <strong data-lap>1 / ${TOTAL_LAPS}</strong>
+      </div>
+      <div class="stat">
+        <span>Time</span>
+        <strong data-time>0.0 s</strong>
+      </div>
+    </div>
+    <p class="hud__tip" data-tip>Hold Space to trigger a drift boost once it recharges.</p>
+    <ul class="hud__actions">
+      <li><strong>W / ↑</strong><span>Accelerate</span></li>
+      <li><strong>S / ↓</strong><span>Brake & reverse</span></li>
+      <li><strong>A / ←</strong><span>Turn left</span></li>
+      <li><strong>D / →</strong><span>Turn right</span></li>
+      <li><strong>Space</strong><span>Pulse boost</span></li>
+      <li><strong>R</strong><span>Reset kart</span></li>
     </ul>
   </section>
 `
 
-const canvas = document.getElementById('farm-canvas')
+const canvas = document.getElementById('race-canvas')
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -30,8 +49,8 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 renderer.setSize(window.innerWidth, window.innerHeight)
 
 const scene = new THREE.Scene()
-scene.background = new THREE.Color(0x87ceeb)
-scene.fog = new THREE.Fog(0x87ceeb, 45, 160)
+scene.background = new THREE.Color(0x040818)
+scene.fog = new THREE.Fog(0x040818, 60, 160)
 
 const camera = new THREE.PerspectiveCamera(
   60,
@@ -39,440 +58,527 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   400
 )
-camera.position.set(25, 18, 25)
+camera.position.set(0, 16, 40)
 
-const controls = new OrbitControls(camera, renderer.domElement)
-controls.target.set(0, 2, 0)
-controls.enableDamping = true
-controls.maxPolarAngle = Math.PI / 2.1
-
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x2f7a0b, 0.85)
+const hemiLight = new THREE.HemisphereLight(0x7ec9ff, 0x04060f, 0.8)
 scene.add(hemiLight)
 
-const sun = new THREE.DirectionalLight(0xfff4c1, 1.1)
-sun.position.set(35, 50, 20)
+const sun = new THREE.DirectionalLight(0xfdf8ff, 1)
+sun.position.set(-40, 60, 50)
 sun.castShadow = true
 sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.camera.left = -60
-sun.shadow.camera.right = 60
-sun.shadow.camera.top = 60
-sun.shadow.camera.bottom = -60
+sun.shadow.camera.left = -80
+sun.shadow.camera.right = 80
+sun.shadow.camera.top = 80
+sun.shadow.camera.bottom = -80
 scene.add(sun)
 
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({ color: 0x6ab04c })
-)
-ground.rotation.x = -Math.PI / 2
-ground.receiveShadow = true
-scene.add(ground)
+const neonMaterials = []
+const floatingObjects = []
 
-const dirtPath = new THREE.Mesh(
-  new THREE.BoxGeometry(60, 0.2, 6),
-  new THREE.MeshStandardMaterial({ color: 0xc49b63 })
-)
-dirtPath.position.set(0, 0.05, 0)
-dirtPath.receiveShadow = true
-scene.add(dirtPath)
+const clock = new THREE.Clock()
 
-const addField = (x, z, color) => {
-  const field = new THREE.Mesh(
-    new THREE.BoxGeometry(10, 0.4, 16),
-    new THREE.MeshStandardMaterial({ color })
-  )
-  field.position.set(x, 0.2, z)
-  field.receiveShadow = true
-  scene.add(field)
+const createGlowRing = (inner, outer, color, height = 0.04, opacity = 0.5) => {
+  const material = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 0.6,
+    roughness: 0.4,
+    metalness: 0.2,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity
+  })
+  const geometry = new THREE.RingGeometry(inner, outer, 180)
+  const mesh = new THREE.Mesh(geometry, material)
+  mesh.rotation.x = -Math.PI / 2
+  mesh.position.y = height
+  neonMaterials.push(material)
+  return mesh
 }
 
-addField(-18, -18, 0xa66a2c)
-addField(-5, -18, 0xc97c38)
-addField(8, -18, 0xa66a2c)
-
-const addTree = (x, z) => {
-  const tree = new THREE.Group()
-
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.6, 0.8, 4, 12),
-    new THREE.MeshStandardMaterial({ color: 0x8b5a2b })
+const createTrack = () => {
+  const apron = new THREE.Mesh(
+    new THREE.CircleGeometry(140, 128),
+    new THREE.MeshStandardMaterial({ color: 0x050912, roughness: 1 })
   )
-  trunk.position.y = 2
-  trunk.castShadow = true
-  trunk.receiveShadow = true
+  apron.rotation.x = -Math.PI / 2
+  apron.receiveShadow = true
+  scene.add(apron)
 
-  const leaves = new THREE.Mesh(
-    new THREE.SphereGeometry(2.3, 16, 16),
-    new THREE.MeshStandardMaterial({ color: 0x2e7d32 })
+  const midRing = new THREE.Mesh(
+    new THREE.RingGeometry(TRACK_INNER_RADIUS, TRACK_OUTER_RADIUS, 220),
+    new THREE.MeshStandardMaterial({
+      color: 0x11131c,
+      roughness: 0.85,
+      metalness: 0.2,
+      side: THREE.DoubleSide
+    })
   )
-  leaves.position.y = 4.3
-  leaves.castShadow = true
+  midRing.rotation.x = -Math.PI / 2
+  midRing.receiveShadow = true
+  scene.add(midRing)
 
-  tree.add(trunk)
-  tree.add(leaves)
-  tree.position.set(x, 0, z)
-  scene.add(tree)
-}
+  const infield = new THREE.Mesh(
+    new THREE.CircleGeometry(TRACK_INNER_RADIUS - 1.2, 96),
+    new THREE.MeshStandardMaterial({
+      color: 0x070b17,
+      roughness: 1,
+      metalness: 0.05
+    })
+  )
+  infield.rotation.x = -Math.PI / 2
+  infield.receiveShadow = true
+  scene.add(infield)
 
-;[
-  [-25, 10],
-  [-30, -5],
-  [30, 5],
-  [22, -12],
-  [28, -25],
-  [-15, 25]
-].forEach(([x, z]) => addTree(x, z))
+  scene.add(createGlowRing(TRACK_INNER_RADIUS - 0.9, TRACK_INNER_RADIUS - 0.2, 0x01dbff))
+  scene.add(createGlowRing(TRACK_OUTER_RADIUS + 0.1, TRACK_OUTER_RADIUS + 0.8, 0xff47d1, 0.05, 0.45))
 
-const createFence = (size = 40) => {
-  const fenceGroup = new THREE.Group()
-  const postGeometry = new THREE.BoxGeometry(0.4, 2.8, 0.4)
-  const railGeometry = new THREE.BoxGeometry(size * 2, 0.25, 0.25)
-  const material = new THREE.MeshStandardMaterial({ color: 0xe1c699 })
+  const startLine = new THREE.Group()
+  const base = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 3),
+    new THREE.MeshStandardMaterial({
+      color: 0x0c0d12,
+      roughness: 0.4,
+      metalness: 0.3
+    })
+  )
+  base.rotation.x = -Math.PI / 2
+  base.position.y = 0.02
+  startLine.add(base)
 
-  for (let i = -size; i <= size; i += 4) {
-    const postFront = new THREE.Mesh(postGeometry, material)
-    postFront.position.set(i, 1.4, size)
-    postFront.castShadow = true
-    fenceGroup.add(postFront)
-
-    const postBack = postFront.clone()
-    postBack.position.z = -size
-    fenceGroup.add(postBack)
-
-    if (i === -size || i === size) {
-      const postLeft = postFront.clone()
-      postLeft.position.set(size, 1.4, i)
-      fenceGroup.add(postLeft)
-
-      const postRight = postFront.clone()
-      postRight.position.set(-size, 1.4, i)
-      fenceGroup.add(postRight)
-    }
+  for (let i = 0; i < 8; i++) {
+    const tile = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.2, 1.4),
+      new THREE.MeshStandardMaterial({
+        color: i % 2 === 0 ? 0xffffff : 0x050505,
+        metalness: 0.1,
+        roughness: 0.6
+      })
+    )
+    tile.rotation.x = -Math.PI / 2
+    tile.position.set(-4.2 + i * 1.2, 0.03, 0.4)
+    startLine.add(tile)
   }
 
-  const frontRail = new THREE.Mesh(railGeometry, material)
-  frontRail.position.set(0, 2.1, size)
-  frontRail.castShadow = true
-  fenceGroup.add(frontRail)
-
-  const backRail = frontRail.clone()
-  backRail.position.z = -size
-  fenceGroup.add(backRail)
-
-  const sideRail = new THREE.Mesh(
-    new THREE.BoxGeometry(0.25, 0.25, size * 2),
-    material
-  )
-  sideRail.position.set(size, 2.1, 0)
-  sideRail.castShadow = true
-  fenceGroup.add(sideRail)
-
-  const sideRailOpp = sideRail.clone()
-  sideRailOpp.position.x = -size
-  fenceGroup.add(sideRailOpp)
-
-  scene.add(fenceGroup)
+  startLine.position.z = START_LINE_Z
+  scene.add(startLine)
 }
 
-createFence(32)
-
-const createAnimal = ({ bodyColor, accentColor, scale }) => {
-  const group = new THREE.Group()
-  const matBody = new THREE.MeshStandardMaterial({ color: bodyColor })
-  const matAccent = new THREE.MeshStandardMaterial({
-    color: accentColor ?? bodyColor
+const createLightTowers = () => {
+  const towerMaterial = new THREE.MeshStandardMaterial({
+    color: 0x191c24,
+    metalness: 0.7,
+    roughness: 0.4
   })
 
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.8, 1, 1).scale(scale, scale, scale),
-    matBody
-  )
-  body.position.y = 0.9 * scale
-  body.castShadow = true
-  group.add(body)
+  const towerGeometry = new THREE.CylinderGeometry(0.6, 0.8, 14, 8)
+  const lampGeometry = new THREE.BoxGeometry(0.8, 0.6, 3.6)
+  const lampMaterial = new THREE.MeshStandardMaterial({
+    color: 0x10121c,
+    emissive: 0x61f4ff,
+    emissiveIntensity: 0.8,
+    roughness: 0.2
+  })
 
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.8, 0.8, 0.8).scale(scale, scale, scale),
-    matBody
-  )
-  head.position.set(1.2 * scale, 1.3 * scale, 0)
-  head.castShadow = true
-  group.add(head)
-
-  const snout = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.4, 0.5).scale(scale, scale, scale),
-    matAccent
-  )
-  snout.position.set(1.55 * scale, 1.1 * scale, 0)
-  snout.castShadow = true
-  group.add(snout)
-
-  const legGeometry = new THREE.BoxGeometry(0.3, 0.8, 0.3).scale(
-    scale,
-    scale,
-    scale
-  )
-  const legMaterial = new THREE.MeshStandardMaterial({ color: 0x4a2f1b })
-  const legOffsets = [
-    [-0.6, 0, -0.3],
-    [0.6, 0, -0.3],
-    [-0.6, 0, 0.3],
-    [0.6, 0, 0.3]
+  const positions = [
+    [TRACK_OUTER_RADIUS + 6, TRACK_OUTER_RADIUS + 6],
+    [-TRACK_OUTER_RADIUS - 6, TRACK_OUTER_RADIUS + 6],
+    [TRACK_OUTER_RADIUS + 6, -TRACK_OUTER_RADIUS - 6],
+    [-TRACK_OUTER_RADIUS - 6, -TRACK_OUTER_RADIUS - 6]
   ]
 
-  legOffsets.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, legMaterial)
-    leg.position.set(x * scale, 0.4 * scale, z * scale)
-    leg.castShadow = true
-    group.add(leg)
-  })
+  positions.forEach(([x, z]) => {
+    const tower = new THREE.Mesh(towerGeometry, towerMaterial)
+    tower.position.set(x, 7, z)
+    tower.castShadow = true
+    scene.add(tower)
 
-  return group
+    const lamp = new THREE.Mesh(lampGeometry, lampMaterial)
+    lamp.position.set(x, 13, z)
+    lamp.castShadow = true
+    scene.add(lamp)
+
+    const spot = new THREE.SpotLight(0x7ef2ff, 1.3, 120, Math.PI / 4.4, 0.4, 1)
+    spot.position.set(x, 13, z)
+    spot.target.position.set(0, 0, 0)
+    spot.castShadow = true
+    scene.add(spot)
+    scene.add(spot.target)
+  })
 }
 
-const animals = [
-  { bodyColor: 0xffffff, accentColor: 0xffc0cb, scale: 1, position: [-10, -6] },
-  { bodyColor: 0xf8a5c2, accentColor: 0xffd1dc, scale: 0.9, position: [-6, -9] },
-  { bodyColor: 0xf9f7cf, accentColor: 0xf6e58d, scale: 0.6, position: [4, -5] },
-  { bodyColor: 0xc7ecee, accentColor: 0x95afc0, scale: 0.85, position: [7, -8] }
-]
-
-animals.forEach((config) => {
-  const animal = createAnimal(config)
-  animal.position.set(config.position[0], 0, config.position[1])
-  scene.add(animal)
-})
-
-const createHorse = () => {
-  const group = new THREE.Group()
-  const coat = new THREE.MeshStandardMaterial({ color: 0x8d5524 })
-  const maneMat = new THREE.MeshStandardMaterial({ color: 0x2f1b0c })
-  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x3c3b3d })
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 0.9), coat)
-  body.position.y = 1.7
-  body.castShadow = true
-  group.add(body)
-
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.2, 0.7), coat)
-  neck.position.set(1.7, 2.2, 0)
-  neck.rotation.z = -0.2
-  neck.castShadow = true
-  group.add(neck)
-
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.6), coat)
-  head.position.set(2.4, 2.5, 0)
-  head.castShadow = true
-  group.add(head)
-
-  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.5), saddleMat)
-  muzzle.position.set(2.8, 2.3, 0)
-  muzzle.castShadow = true
-  group.add(muzzle)
-
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 0.8), maneMat)
-  mane.position.set(1.1, 2.5, 0)
-  mane.castShadow = true
-  group.add(mane)
-
-  const tail = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.15, 0.4, 2, 8),
-    maneMat
-  )
-  tail.position.set(-1.5, 1.4, 0)
-  tail.rotation.x = Math.PI / 10
-  tail.castShadow = true
-  group.add(tail)
-
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 0.9), saddleMat)
-  saddle.position.set(0.2, 2.4, 0)
-  saddle.castShadow = true
-  group.add(saddle)
-
-  const stirrupGeo = new THREE.TorusGeometry(0.2, 0.05, 8, 12)
-  const stirrupMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea })
-  const stirrupL = new THREE.Mesh(stirrupGeo, stirrupMat)
-  stirrupL.rotation.x = Math.PI / 2
-  stirrupL.position.set(0.4, 1.7, 0.55)
-  group.add(stirrupL)
-  const stirrupR = stirrupL.clone()
-  stirrupR.position.z = -0.55
-  group.add(stirrupR)
-
-  const legGeometry = new THREE.BoxGeometry(0.35, 1.6, 0.35)
-  const legPositions = [
-    [1, 0.8, 0.3],
-    [-0.8, 0.8, 0.3],
-    [1, 0.8, -0.3],
-    [-0.8, 0.8, -0.3]
-  ]
-
-  legPositions.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, coat)
-    leg.position.set(x, y, z)
-    leg.castShadow = true
-    group.add(leg)
+const createBillboards = () => {
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x090b19,
+    emissive: 0x4f9bff,
+    emissiveIntensity: 0.5,
+    metalness: 0.3
   })
 
-  group.traverse((child) => {
-    if (child.isMesh) {
-      child.castShadow = true
-      child.receiveShadow = child.receiveShadow ?? false
+  const geometry = new THREE.BoxGeometry(0.5, 5, 12)
+  const positions = [
+    [0, -TRACK_OUTER_RADIUS - 8],
+    [0, TRACK_OUTER_RADIUS + 8],
+    [TRACK_OUTER_RADIUS + 9, 0],
+    [-TRACK_OUTER_RADIUS - 9, 0]
+  ]
+
+  positions.forEach(([x, z], index) => {
+    const board = new THREE.Mesh(geometry, material.clone())
+    board.position.set(x, 3, z)
+    if (index < 2) {
+      board.rotation.y = Math.PI / 2
     }
+    board.castShadow = true
+    neonMaterials.push(board.material)
+    scene.add(board)
   })
-
-  return group
 }
 
-const horse = createHorse()
-horse.position.set(-4, 0, 4)
-scene.add(horse)
+const createArrows = () => {
+  const arrowGeometry = new THREE.BoxGeometry(1.6, 0.2, 0.6)
+  const arrowMaterial = new THREE.MeshStandardMaterial({
+    color: 0x00ffc4,
+    emissive: 0x00ffa0,
+    emissiveIntensity: 1.2,
+    roughness: 0.2
+  })
+
+  const placements = [
+    [TRACK_INNER_RADIUS + 1.5, 0],
+    [-TRACK_INNER_RADIUS - 1.5, 0],
+    [0, TRACK_INNER_RADIUS + 1.5],
+    [0, -TRACK_INNER_RADIUS - 1.5]
+  ]
+
+  placements.forEach(([x, z]) => {
+    const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial.clone())
+    arrow.position.set(x, 0.7, z)
+    arrow.rotation.y = Math.random() * Math.PI
+    scene.add(arrow)
+    floatingObjects.push({
+      mesh: arrow,
+      baseY: arrow.position.y,
+      amplitude: 0.4,
+      speed: 1 + Math.random(),
+      phase: Math.random() * Math.PI * 2
+    })
+  })
+}
+
+createTrack()
+createLightTowers()
+createBillboards()
+createArrows()
 
 const statusLabel = document.querySelector('[data-status]')
 const tipLabel = document.querySelector('[data-tip]')
+const speedLabel = document.querySelector('[data-speed]')
+const lapLabel = document.querySelector('[data-lap]')
+const timeLabel = document.querySelector('[data-time]')
 
-let isMounted = false
 const pressedKeys = new Set()
-const clock = new THREE.Clock()
-const raycaster = new THREE.Raycaster()
-const pointer = new THREE.Vector2()
 const upAxis = new THREE.Vector3(0, 1, 0)
-const cameraOffset = new THREE.Vector3(0, 4, 8)
-const lookOffset = new THREE.Vector3(0, 2, 0)
+const cameraOffset = new THREE.Vector3(0, 7, 15)
+const lookOffset = new THREE.Vector3(0, 2.4, 0)
 
-const updateStatusText = () => {
-  if (!statusLabel) return
-  if (isMounted) {
-    statusLabel.textContent = '¡Estás montando! Usa WASD o las flechas para cabalgar.'
-    statusLabel.classList.add('status--mounted')
-  } else {
-    statusLabel.textContent = 'Haz clic en el caballo para montarlo.'
-    statusLabel.classList.remove('status--mounted')
-  }
+const kart = new THREE.Group()
+
+const createKart = () => {
+  const chassisMaterial = new THREE.MeshStandardMaterial({
+    color: 0xff3b6c,
+    metalness: 0.6,
+    roughness: 0.3,
+    emissive: 0x250310,
+    emissiveIntensity: 0.5
+  })
+  const accentMaterial = new THREE.MeshStandardMaterial({
+    color: 0x00d9ff,
+    metalness: 0.4,
+    roughness: 0.3,
+    emissive: 0x0044ff,
+    emissiveIntensity: 0.7
+  })
+  const darkMaterial = new THREE.MeshStandardMaterial({
+    color: 0x0c0c10,
+    metalness: 0.3,
+    roughness: 0.6
+  })
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.9, 2), chassisMaterial)
+  body.position.y = 1
+  body.castShadow = true
+  kart.add(body)
+
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 1.6), accentMaterial)
+  nose.position.set(2.1, 0.95, 0)
+  nose.castShadow = true
+  kart.add(nose)
+
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 1.2), darkMaterial)
+  seat.position.set(-0.2, 1.2, 0)
+  kart.add(seat)
+
+  const spoiler = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.2, 1.8), accentMaterial)
+  spoiler.position.set(-1.9, 1.5, 0)
+  kart.add(spoiler)
+
+  const wheelGeometry = new THREE.CylinderGeometry(0.5, 0.5, 1.2, 18)
+  wheelGeometry.rotateZ(Math.PI / 2)
+  const wheelPositions = [
+    [1.8, 0.6, 1],
+    [-1.6, 0.6, 1],
+    [1.8, 0.6, -1],
+    [-1.6, 0.6, -1]
+  ]
+  wheelPositions.forEach(([x, y, z]) => {
+    const wheel = new THREE.Mesh(wheelGeometry, darkMaterial.clone())
+    wheel.position.set(x, y, z)
+    wheel.castShadow = true
+    kart.add(wheel)
+  })
+
+  return kart
 }
 
-const mountHorse = () => {
-  if (isMounted) return
-  isMounted = true
-  document.body.classList.add('mounted')
-  controls.enabled = false
-  updateStatusText()
-  if (tipLabel) tipLabel.textContent = 'Mantén presionado espacio para galopar. Presiona Esc para bajar.'
+scene.add(createKart())
+
+const state = {
+  heading: -Math.PI / 2,
+  speed: 0,
+  lap: 1,
+  finished: false
 }
 
-const dismountHorse = () => {
-  if (!isMounted) return
-  isMounted = false
-  document.body.classList.remove('mounted')
-  controls.enabled = true
-  updateStatusText()
+const boostState = {
+  active: false,
+  timer: 0,
+  cooldown: 0
+}
+
+let raceElapsed = 0
+let raceStarted = false
+let hasLeftStartZone = false
+const previousPosition = new THREE.Vector3()
+
+const resetKart = () => {
+  state.heading = -Math.PI / 2
+  state.speed = 0
+  state.lap = 1
+  state.finished = false
+  raceElapsed = 0
+  raceStarted = false
+  hasLeftStartZone = false
+  boostState.active = false
+  boostState.cooldown = 0
+  boostState.timer = 0
+  kart.position.set(0, 0.6, START_LINE_Z - 0.5)
+  kart.rotation.y = state.heading
+  previousPosition.copy(kart.position)
+  statusLabel?.classList.remove('status--finished')
+  statusLabel && (statusLabel.textContent = 'Tap accelerate to roll off the grid.')
+  updateHud()
+}
+
+const updateHud = () => {
+  const kmh = Math.max(0, state.speed * 3.2)
+  if (speedLabel) speedLabel.textContent = `${kmh.toFixed(0)} km/h`
+  if (lapLabel) lapLabel.textContent = `${state.lap} / ${TOTAL_LAPS}`
+  if (timeLabel) timeLabel.textContent = `${raceElapsed.toFixed(1)} s`
   if (tipLabel) {
-    tipLabel.textContent =
-      'Explora libremente con el mouse o vuelve a subirte haciendo clic en el caballo.'
+    if (boostState.cooldown <= 0) {
+      tipLabel.textContent = 'Boost ready – tap Space on exit!'
+    } else {
+      tipLabel.textContent = `Boost charging (${boostState.cooldown.toFixed(1)}s)`
+    }
+  }
+  if (state.finished) {
+    statusLabel?.classList.add('status--finished')
+  } else {
+    statusLabel?.classList.remove('status--finished')
   }
 }
 
-updateStatusText()
+resetKart()
 
-const clampPosition = (vector, limit = 30) => {
-  vector.x = THREE.MathUtils.clamp(vector.x, -limit, limit)
-  vector.z = THREE.MathUtils.clamp(vector.z, -limit, limit)
-}
+const clampToTrack = () => {
+  const distance = Math.sqrt(kart.position.x ** 2 + kart.position.z ** 2)
+  if (distance === 0) return
+  const normal = new THREE.Vector3(kart.position.x / distance, 0, kart.position.z / distance)
 
-const handlePointerDown = (event) => {
-  pointer.x = (event.clientX / window.innerWidth) * 2 - 1
-  pointer.y = -(event.clientY / window.innerHeight) * 2 + 1
+  const innerLimit = TRACK_INNER_RADIUS + 0.8
+  const outerLimit = TRACK_OUTER_RADIUS - 1
 
-  raycaster.setFromCamera(pointer, camera)
-  const intersects = raycaster.intersectObject(horse, true)
-
-  if (intersects.length > 0) {
-    mountHorse()
+  if (distance < innerLimit) {
+    const push = innerLimit - distance
+    kart.position.addScaledVector(normal, push)
+    state.speed *= 0.7
+  } else if (distance > outerLimit) {
+    const push = distance - outerLimit
+    kart.position.addScaledVector(normal, -push)
+    state.speed *= 0.7
   }
 }
 
-canvas.addEventListener('pointerdown', handlePointerDown)
-
-window.addEventListener('keydown', (event) => {
-  const key = event.key.toLowerCase()
-  if (key === 'escape') {
-    dismountHorse()
-    return
+const updateLapProgress = () => {
+  if (kart.position.z < START_LINE_Z - 4) {
+    hasLeftStartZone = true
   }
 
-  const controlKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ']
-  if (controlKeys.includes(key)) {
-    event.preventDefault()
+  const crossed =
+    previousPosition.z < START_LINE_Z && kart.position.z >= START_LINE_Z && Math.abs(kart.position.x) < 5
+
+  if (crossed && hasLeftStartZone && !state.finished) {
+    if (!raceStarted) {
+      raceStarted = true
+      statusLabel && (statusLabel.textContent = 'Lap 1 – full send!')
+    } else if (state.lap < TOTAL_LAPS) {
+      state.lap += 1
+      statusLabel && (statusLabel.textContent = `Lap ${state.lap} / ${TOTAL_LAPS}`)
+    } else {
+      state.finished = true
+      statusLabel && (statusLabel.textContent = 'Finish! 🍩')
+    }
+    hasLeftStartZone = false
   }
-  pressedKeys.add(key)
-})
 
-window.addEventListener('keyup', (event) => {
-  pressedKeys.delete(event.key.toLowerCase())
-})
+  previousPosition.copy(kart.position)
+}
 
-const animateHorse = (delta) => {
-  if (!isMounted) return
-
-  const turnSpeed = 2.2
-  const walkSpeed = 6
-  const gallopSpeed = 12
-
-  const left = pressedKeys.has('a') || pressedKeys.has('arrowleft')
-  const right = pressedKeys.has('d') || pressedKeys.has('arrowright')
+const applyKartPhysics = (delta) => {
   const forward = pressedKeys.has('w') || pressedKeys.has('arrowup')
   const backward = pressedKeys.has('s') || pressedKeys.has('arrowdown')
-  const gallop = pressedKeys.has(' ')
+  const left = pressedKeys.has('a') || pressedKeys.has('arrowleft')
+  const right = pressedKeys.has('d') || pressedKeys.has('arrowright')
+  const wantsBoost = pressedKeys.has(' ')
 
-  if (left) {
-    horse.rotation.y += turnSpeed * delta
-  } else if (right) {
-    horse.rotation.y -= turnSpeed * delta
+  const acceleration = 34
+  const brakeForce = 42
+  const maxSpeed = 46
+  const reverseSpeed = 12
+  const friction = state.speed > 0 ? 8 : 6
+  const steerStrength = 2.6
+
+  if (!state.finished) {
+    if (forward) {
+      state.speed += acceleration * delta
+    } else if (!backward && state.speed > 0) {
+      state.speed = Math.max(0, state.speed - 2 * delta)
+    }
+
+    if (backward) {
+      if (state.speed > 0) {
+        state.speed -= brakeForce * delta
+      } else {
+        state.speed -= acceleration * 0.5 * delta
+      }
+    }
+  } else {
+    state.speed = THREE.MathUtils.lerp(state.speed, 0, 1 - Math.pow(0.001, delta))
   }
 
-  let moveFactor = 0
-  if (forward) moveFactor += 1
-  if (backward) moveFactor -= 0.5
+  state.speed = THREE.MathUtils.clamp(state.speed, -reverseSpeed, state.finished ? maxSpeed : maxSpeed * 1.4)
 
-  if (moveFactor !== 0) {
-    const speed = gallop ? gallopSpeed : walkSpeed
-    const direction = new THREE.Vector3(
-      Math.sin(horse.rotation.y),
-      0,
-      Math.cos(horse.rotation.y)
-    )
-    direction.multiplyScalar(moveFactor * speed * delta)
-    horse.position.add(direction)
-    clampPosition(horse.position, 28)
+  if (!forward && !backward && Math.abs(state.speed) > 0.01) {
+    const direction = Math.sign(state.speed)
+    state.speed = Math.max(0, Math.abs(state.speed) - friction * delta) * direction
   }
 
-  const desiredCamera = horse.position
-    .clone()
-    .add(cameraOffset.clone().applyAxisAngle(upAxis, horse.rotation.y))
+  if (Math.abs(state.speed) > 0.2) {
+    const turnInput = Number(left) - Number(right)
+    const speedFactor = THREE.MathUtils.clamp(Math.abs(state.speed) / maxSpeed, 0, 1)
+    state.heading += turnInput * steerStrength * speedFactor * delta
+  }
 
-  camera.position.lerp(desiredCamera, 1 - Math.pow(0.001, delta))
-  const lookTarget = horse.position.clone().add(lookOffset)
-  camera.lookAt(lookTarget)
+  boostState.cooldown = Math.max(0, boostState.cooldown - delta)
+  if (
+    wantsBoost &&
+    !boostState.active &&
+    boostState.cooldown <= 0 &&
+    Math.abs(state.speed) > 6 &&
+    !state.finished
+  ) {
+    boostState.active = true
+    boostState.timer = 0.55
+    boostState.cooldown = 2.6
+    statusLabel && (statusLabel.textContent = 'Boost!')
+  }
+
+  if (boostState.active) {
+    state.speed = Math.min(state.speed + 60 * delta, maxSpeed * 1.4)
+    boostState.timer -= delta
+    if (boostState.timer <= 0) {
+      boostState.active = false
+      statusLabel && !state.finished && (statusLabel.textContent = `Lap ${state.lap} / ${TOTAL_LAPS}`)
+    }
+  }
+
+  const forwardVector = new THREE.Vector3(Math.sin(state.heading), 0, Math.cos(state.heading))
+  kart.position.addScaledVector(forwardVector, state.speed * delta)
+  kart.rotation.y = state.heading
+
+  clampToTrack()
+  updateLapProgress()
+}
+
+const updateCamera = (delta) => {
+  const offset = cameraOffset.clone().applyAxisAngle(upAxis, state.heading)
+  const desired = kart.position.clone().add(offset)
+  camera.position.lerp(desired, 1 - Math.pow(0.001, delta))
+  camera.lookAt(kart.position.clone().add(lookOffset))
+}
+
+const updateDecorations = (delta) => {
+  const elapsed = clock.elapsedTime
+  neonMaterials.forEach((material, index) => {
+    material.emissiveIntensity = 0.4 + Math.sin(elapsed * 1.3 + index) * 0.3
+  })
+  floatingObjects.forEach((item) => {
+    const t = elapsed * item.speed + item.phase
+    item.mesh.position.y = item.baseY + Math.sin(t) * item.amplitude
+    item.mesh.rotation.y += 0.2 * delta
+  })
 }
 
 const animate = () => {
   const delta = clock.getDelta()
   requestAnimationFrame(animate)
-  animateHorse(delta)
 
-  if (!isMounted) {
-    controls.update()
+  applyKartPhysics(delta)
+
+  if (raceStarted && !state.finished) {
+    raceElapsed += delta
   }
+
+  updateDecorations(delta)
+  updateCamera(delta)
+  updateHud()
 
   renderer.render(scene, camera)
 }
 
 animate()
 
-const handleResize = () => {
-  const { innerWidth, innerHeight } = window
-  camera.aspect = innerWidth / innerHeight
-  camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth, innerHeight)
-}
+window.addEventListener('keydown', (event) => {
+  const key = event.key.toLowerCase()
+  const controlKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'r']
+  if (controlKeys.includes(key)) {
+    event.preventDefault()
+    pressedKeys.add(key)
+  }
+  if (key === 'r') {
+    pressedKeys.delete(key)
+    resetKart()
+  }
+})
 
-window.addEventListener('resize', handleResize)
+window.addEventListener('keyup', (event) => {
+  pressedKeys.delete(event.key.toLowerCase())
+})
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(window.innerWidth, window.innerHeight)
+})
