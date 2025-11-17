@@ -3,31 +3,102 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Platformer Game</title>
+    <title>Star Fox 64 - Style Spaceship Game</title>
     <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
         body {
             margin: 0;
             overflow: hidden;
-            font-family: Arial, sans-serif;
+            font-family: 'Arial', sans-serif;
+            background: #000;
         }
 
         canvas {
             display: block;
         }
 
-        #instructions {
+        #hud {
             position: absolute;
             top: 20px;
             left: 20px;
-            color: white;
+            color: #00ff00;
+            font-family: 'Courier New', monospace;
+            z-index: 100;
+            text-shadow: 0 0 10px #00ff00;
+        }
+
+        #hud h2 {
+            font-size: 24px;
+            margin-bottom: 10px;
+            color: #ffff00;
+            text-shadow: 0 0 10px #ffff00;
+        }
+
+        #hud div {
+            margin: 5px 0;
+            font-size: 18px;
+        }
+
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ff0000;
+            font-size: 48px;
+            font-weight: bold;
+            text-align: center;
+            display: none;
+            z-index: 200;
+            text-shadow: 0 0 20px #ff0000;
+        }
+
+        #startScreen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffff00;
+            font-size: 32px;
+            font-weight: bold;
+            text-align: center;
+            z-index: 200;
+            text-shadow: 0 0 20px #ffff00;
+        }
+
+        #startScreen h1 {
+            font-size: 48px;
+            margin-bottom: 20px;
+            color: #00ff00;
+            text-shadow: 0 0 20px #00ff00;
+        }
+
+        #startScreen p {
+            font-size: 18px;
+            margin-top: 20px;
+            color: #ffffff;
+        }
+
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #ffffff;
             background-color: rgba(0, 0, 0, 0.7);
             padding: 15px;
             border-radius: 5px;
             font-size: 14px;
+            border: 2px solid #00ff00;
         }
 
         #instructions h3 {
             margin-top: 0;
+            color: #00ff00;
         }
 
         #instructions ul {
@@ -37,15 +108,33 @@
     </style>
 </head>
 <body>
+    <div id="hud">
+        <h2>STAR FOX</h2>
+        <div>Score: <span id="score">0</span></div>
+        <div>Health: <span id="health">100</span>%</div>
+        <div>Enemies: <span id="enemies">0</span></div>
+    </div>
+
+    <div id="startScreen">
+        <h1>STAR FOX 64</h1>
+        <p>Click to Start Mission</p>
+        <p style="font-size: 14px; margin-top: 10px;">Use Arrow Keys or WASD to move<br>SPACE to shoot</p>
+    </div>
+
+    <div id="gameOver">
+        <div>MISSION FAILED</div>
+        <div style="font-size: 24px; margin-top: 20px; color: #ffff00;">Press R to Restart</div>
+    </div>
+
     <div id="instructions">
         <h3>Controls</h3>
         <ul>
-            <li>W/A/S/D - Move</li>
-            <li>SPACE - Jump</li>
-            <li>Mouse - Look around</li>
-            <li>Click to lock pointer</li>
+            <li>Arrow Keys / WASD - Move Ship</li>
+            <li>SPACE - Fire Lasers</li>
+            <li>R - Restart (when game over)</li>
         </ul>
     </div>
+
     <script type="module" src="/main.js"></script>
 </body>
 </html>
