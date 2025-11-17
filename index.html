@@ -3,16 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Platformer Game</title>
+    <title>3D Game - AI Editable</title>
     <style>
         body {
             margin: 0;
             overflow: hidden;
             font-family: Arial, sans-serif;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
         }
 
         canvas {
             display: block;
+            touch-action: none;
         }
 
         #instructions {
@@ -34,9 +38,17 @@
             margin-bottom: 0;
             padding-left: 20px;
         }
+
+        /* Hide instructions on mobile portrait */
+        @media (max-width: 768px) and (orientation: portrait) {
+            #instructions {
+                display: none;
+            }
+        }
     </style>
 </head>
 <body>
+    <canvas id="game-canvas"></canvas>
     <div id="instructions">
         <h3>Controls</h3>
         <ul>
@@ -46,6 +58,6 @@
             <li>Click to lock pointer</li>
         </ul>
     </div>
-    <script type="module" src="/main.js"></script>
+    <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
