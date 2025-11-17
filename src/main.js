@@ -1,478 +1,537 @@
 import './style.css'
 import * as THREE from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
 const app = document.querySelector('#app')
 
 app.innerHTML = `
-  <canvas id="farm-canvas"></canvas>
+  <canvas id="starfox-canvas" aria-label="Arwing cockpit view"></canvas>
   <section class="hud">
-    <div class="hud__header">
-      <h1>Granjita interactiva</h1>
-      <p class="status" data-status>Haz clic en el caballo para montarlo.</p>
+    <header class="hud__header">
+      <div>
+        <p class="hud__badge">Corneria Flight Ops</p>
+        <h1>Asteroid Run</h1>
+      </div>
+      <p class="hud__mission" data-mission>
+        Slippy's scouting route is under siege. Slice through the asteroid field and keep the lane clear.
+      </p>
+    </header>
+    <div class="hud__stats">
+      <div class="stat">
+        <span>Score</span>
+        <strong data-score>000000</strong>
+      </div>
+      <div class="stat">
+        <span>Shield</span>
+        <strong data-shield>100%</strong>
+      </div>
+      <div class="stat">
+        <span>Speed</span>
+        <strong data-speed>000 u/s</strong>
+      </div>
     </div>
-    <p data-tip>Usa el mouse para explorar. Presiona <kbd>Esc</kbd> para bajar del caballo.</p>
-    <ul class="actions">
-      <li><strong>W / ↑</strong> Avanza</li>
-      <li><strong>S / ↓</strong> Retrocede suave</li>
-      <li><strong>A / ←</strong> Gira a la izquierda</li>
-      <li><strong>D / →</strong> Gira a la derecha</li>
-      <li><strong>Espacio</strong> Galope más rápido</li>
+    <ul class="hud__controls">
+      <li><strong>W / S</strong> climb / dive</li>
+      <li><strong>A / D</strong> strafe</li>
+      <li><strong>Q / E</strong> yaw trim</li>
+      <li><strong>Space / Click</strong> twin lasers</li>
+      <li><strong>Shift</strong> boost to ramming speed</li>
+      <li><strong>R</strong> restart if things go south</li>
     </ul>
   </section>
+  <div class="reticle" aria-hidden="true"></div>
 `
 
-const canvas = document.getElementById('farm-canvas')
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-renderer.shadowMap.enabled = true
-renderer.shadowMap.type = THREE.PCFSoftShadowMap
+const canvas = document.getElementById('starfox-canvas')
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance'
+})
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 renderer.setSize(window.innerWidth, window.innerHeight)
+renderer.shadowMap.enabled = true
 
 const scene = new THREE.Scene()
-scene.background = new THREE.Color(0x87ceeb)
-scene.fog = new THREE.Fog(0x87ceeb, 45, 160)
+scene.background = new THREE.Color(0x01030a)
+scene.fog = new THREE.Fog(0x01030a, 120, 520)
 
 const camera = new THREE.PerspectiveCamera(
-  60,
+  65,
   window.innerWidth / window.innerHeight,
   0.1,
-  400
+  1500
 )
-camera.position.set(25, 18, 25)
+camera.position.set(0, 2.5, 8)
 
-const controls = new OrbitControls(camera, renderer.domElement)
-controls.target.set(0, 2, 0)
-controls.enableDamping = true
-controls.maxPolarAngle = Math.PI / 2.1
+const ambient = new THREE.AmbientLight(0x6cbaff, 0.4)
+scene.add(ambient)
 
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x2f7a0b, 0.85)
-scene.add(hemiLight)
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.2)
+keyLight.position.set(25, 50, 18)
+keyLight.castShadow = true
+scene.add(keyLight)
 
-const sun = new THREE.DirectionalLight(0xfff4c1, 1.1)
-sun.position.set(35, 50, 20)
-sun.castShadow = true
-sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.camera.left = -60
-sun.shadow.camera.right = 60
-sun.shadow.camera.top = 60
-sun.shadow.camera.bottom = -60
-scene.add(sun)
+const rimLight = new THREE.PointLight(0x4cc1ff, 0.8, 120)
+rimLight.position.set(-40, -10, 20)
+scene.add(rimLight)
 
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({ color: 0x6ab04c })
+const nebula = new THREE.Mesh(
+  new THREE.SphereGeometry(900, 32, 32),
+  new THREE.MeshBasicMaterial({ color: 0x050f24, side: THREE.BackSide })
 )
-ground.rotation.x = -Math.PI / 2
-ground.receiveShadow = true
-scene.add(ground)
+scene.add(nebula)
 
-const dirtPath = new THREE.Mesh(
-  new THREE.BoxGeometry(60, 0.2, 6),
-  new THREE.MeshStandardMaterial({ color: 0xc49b63 })
-)
-dirtPath.position.set(0, 0.05, 0)
-dirtPath.receiveShadow = true
-scene.add(dirtPath)
+const starCount = 2400
+const starGeometry = new THREE.BufferGeometry()
+const starPositions = new Float32Array(starCount * 3)
+const starDepth = 720
 
-const addField = (x, z, color) => {
-  const field = new THREE.Mesh(
-    new THREE.BoxGeometry(10, 0.4, 16),
-    new THREE.MeshStandardMaterial({ color })
-  )
-  field.position.set(x, 0.2, z)
-  field.receiveShadow = true
-  scene.add(field)
+for (let i = 0; i < starCount; i += 1) {
+  const index = i * 3
+  starPositions[index] = THREE.MathUtils.randFloatSpread(180)
+  starPositions[index + 1] = THREE.MathUtils.randFloatSpread(180)
+  starPositions[index + 2] = THREE.MathUtils.randFloat(-starDepth, 80)
 }
 
-addField(-18, -18, 0xa66a2c)
-addField(-5, -18, 0xc97c38)
-addField(8, -18, 0xa66a2c)
+starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3))
+const starMaterial = new THREE.PointsMaterial({
+  color: 0x9bdfff,
+  size: 0.6,
+  transparent: true,
+  opacity: 0.9,
+  depthWrite: false
+})
+const starField = new THREE.Points(starGeometry, starMaterial)
+scene.add(starField)
 
-const addTree = (x, z) => {
-  const tree = new THREE.Group()
+const ship = createArwing()
+ship.position.set(0, 0, -30)
+scene.add(ship)
 
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.6, 0.8, 4, 12),
-    new THREE.MeshStandardMaterial({ color: 0x8b5a2b })
-  )
-  trunk.position.y = 2
-  trunk.castShadow = true
-  trunk.receiveShadow = true
+const shipBounds = { x: 36, y: 18 }
+ship.userData.colliderRadius = 2
 
-  const leaves = new THREE.Mesh(
-    new THREE.SphereGeometry(2.3, 16, 16),
-    new THREE.MeshStandardMaterial({ color: 0x2e7d32 })
-  )
-  leaves.position.y = 4.3
-  leaves.castShadow = true
-
-  tree.add(trunk)
-  tree.add(leaves)
-  tree.position.set(x, 0, z)
-  scene.add(tree)
+const hud = {
+  score: document.querySelector('[data-score]'),
+  shield: document.querySelector('[data-shield]'),
+  speed: document.querySelector('[data-speed]'),
+  mission: document.querySelector('[data-mission]')
 }
 
-;[
-  [-25, 10],
-  [-30, -5],
-  [30, 5],
-  [22, -12],
-  [28, -25],
-  [-15, 25]
-].forEach(([x, z]) => addTree(x, z))
+const keys = new Set()
+const lasers = []
+const asteroids = []
+const clock = new THREE.Clock()
 
-const createFence = (size = 40) => {
-  const fenceGroup = new THREE.Group()
-  const postGeometry = new THREE.BoxGeometry(0.4, 2.8, 0.4)
-  const railGeometry = new THREE.BoxGeometry(size * 2, 0.25, 0.25)
-  const material = new THREE.MeshStandardMaterial({ color: 0xe1c699 })
+let score = 0
+let shield = 100
+let baseSpeed = 95
+let boostSpeed = 155
+let currentSpeed = baseSpeed
+let lastShotTime = 0
+let gameOver = false
+let shakeStrength = 0
 
-  for (let i = -size; i <= size; i += 4) {
-    const postFront = new THREE.Mesh(postGeometry, material)
-    postFront.position.set(i, 1.4, size)
-    postFront.castShadow = true
-    fenceGroup.add(postFront)
+const cameraOffset = new THREE.Vector3(0, 2.2, 8)
+const lookOffset = new THREE.Vector3(0, 0, -14)
 
-    const postBack = postFront.clone()
-    postBack.position.z = -size
-    fenceGroup.add(postBack)
-
-    if (i === -size || i === size) {
-      const postLeft = postFront.clone()
-      postLeft.position.set(size, 1.4, i)
-      fenceGroup.add(postLeft)
-
-      const postRight = postFront.clone()
-      postRight.position.set(-size, 1.4, i)
-      fenceGroup.add(postRight)
-    }
-  }
-
-  const frontRail = new THREE.Mesh(railGeometry, material)
-  frontRail.position.set(0, 2.1, size)
-  frontRail.castShadow = true
-  fenceGroup.add(frontRail)
-
-  const backRail = frontRail.clone()
-  backRail.position.z = -size
-  fenceGroup.add(backRail)
-
-  const sideRail = new THREE.Mesh(
-    new THREE.BoxGeometry(0.25, 0.25, size * 2),
-    material
-  )
-  sideRail.position.set(size, 2.1, 0)
-  sideRail.castShadow = true
-  fenceGroup.add(sideRail)
-
-  const sideRailOpp = sideRail.clone()
-  sideRailOpp.position.x = -size
-  fenceGroup.add(sideRailOpp)
-
-  scene.add(fenceGroup)
-}
-
-createFence(32)
-
-const createAnimal = ({ bodyColor, accentColor, scale }) => {
-  const group = new THREE.Group()
-  const matBody = new THREE.MeshStandardMaterial({ color: bodyColor })
-  const matAccent = new THREE.MeshStandardMaterial({
-    color: accentColor ?? bodyColor
-  })
-
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.8, 1, 1).scale(scale, scale, scale),
-    matBody
-  )
-  body.position.y = 0.9 * scale
-  body.castShadow = true
-  group.add(body)
-
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.8, 0.8, 0.8).scale(scale, scale, scale),
-    matBody
-  )
-  head.position.set(1.2 * scale, 1.3 * scale, 0)
-  head.castShadow = true
-  group.add(head)
-
-  const snout = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.4, 0.5).scale(scale, scale, scale),
-    matAccent
-  )
-  snout.position.set(1.55 * scale, 1.1 * scale, 0)
-  snout.castShadow = true
-  group.add(snout)
-
-  const legGeometry = new THREE.BoxGeometry(0.3, 0.8, 0.3).scale(
-    scale,
-    scale,
-    scale
-  )
-  const legMaterial = new THREE.MeshStandardMaterial({ color: 0x4a2f1b })
-  const legOffsets = [
-    [-0.6, 0, -0.3],
-    [0.6, 0, -0.3],
-    [-0.6, 0, 0.3],
-    [0.6, 0, 0.3]
-  ]
-
-  legOffsets.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, legMaterial)
-    leg.position.set(x * scale, 0.4 * scale, z * scale)
-    leg.castShadow = true
-    group.add(leg)
-  })
-
-  return group
-}
-
-const animals = [
-  { bodyColor: 0xffffff, accentColor: 0xffc0cb, scale: 1, position: [-10, -6] },
-  { bodyColor: 0xf8a5c2, accentColor: 0xffd1dc, scale: 0.9, position: [-6, -9] },
-  { bodyColor: 0xf9f7cf, accentColor: 0xf6e58d, scale: 0.6, position: [4, -5] },
-  { bodyColor: 0xc7ecee, accentColor: 0x95afc0, scale: 0.85, position: [7, -8] }
+const laserGeometry = new THREE.CylinderGeometry(0.12, 0.12, 3.6, 8)
+laserGeometry.rotateX(Math.PI / 2)
+const laserMaterial = new THREE.MeshBasicMaterial({
+  color: 0x7dfbff,
+  transparent: true,
+  opacity: 0.95
+})
+const gunOffsets = [
+  new THREE.Vector3(0.7, -0.2, -1.2),
+  new THREE.Vector3(-0.7, -0.2, -1.2)
 ]
 
-animals.forEach((config) => {
-  const animal = createAnimal(config)
-  animal.position.set(config.position[0], 0, config.position[1])
-  scene.add(animal)
+const asteroidMaterial = new THREE.MeshStandardMaterial({
+  color: 0x8f8375,
+  metalness: 0.15,
+  roughness: 0.9,
+  flatShading: true
 })
 
-const createHorse = () => {
-  const group = new THREE.Group()
-  const coat = new THREE.MeshStandardMaterial({ color: 0x8d5524 })
-  const maneMat = new THREE.MeshStandardMaterial({ color: 0x2f1b0c })
-  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x3c3b3d })
+const asteroidBaseGeometry = new THREE.IcosahedronGeometry(1, 1)
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 0.9), coat)
-  body.position.y = 1.7
-  body.castShadow = true
-  group.add(body)
+const asteroidPoolSize = 52
+for (let i = 0; i < asteroidPoolSize; i += 1) {
+  const mesh = new THREE.Mesh(asteroidBaseGeometry.clone(), asteroidMaterial.clone())
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  scene.add(mesh)
 
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.2, 0.7), coat)
-  neck.position.set(1.7, 2.2, 0)
-  neck.rotation.z = -0.2
-  neck.castShadow = true
-  group.add(neck)
-
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.6), coat)
-  head.position.set(2.4, 2.5, 0)
-  head.castShadow = true
-  group.add(head)
-
-  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.5), saddleMat)
-  muzzle.position.set(2.8, 2.3, 0)
-  muzzle.castShadow = true
-  group.add(muzzle)
-
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 0.8), maneMat)
-  mane.position.set(1.1, 2.5, 0)
-  mane.castShadow = true
-  group.add(mane)
-
-  const tail = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.15, 0.4, 2, 8),
-    maneMat
-  )
-  tail.position.set(-1.5, 1.4, 0)
-  tail.rotation.x = Math.PI / 10
-  tail.castShadow = true
-  group.add(tail)
-
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 0.9), saddleMat)
-  saddle.position.set(0.2, 2.4, 0)
-  saddle.castShadow = true
-  group.add(saddle)
-
-  const stirrupGeo = new THREE.TorusGeometry(0.2, 0.05, 8, 12)
-  const stirrupMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea })
-  const stirrupL = new THREE.Mesh(stirrupGeo, stirrupMat)
-  stirrupL.rotation.x = Math.PI / 2
-  stirrupL.position.set(0.4, 1.7, 0.55)
-  group.add(stirrupL)
-  const stirrupR = stirrupL.clone()
-  stirrupR.position.z = -0.55
-  group.add(stirrupR)
-
-  const legGeometry = new THREE.BoxGeometry(0.35, 1.6, 0.35)
-  const legPositions = [
-    [1, 0.8, 0.3],
-    [-0.8, 0.8, 0.3],
-    [1, 0.8, -0.3],
-    [-0.8, 0.8, -0.3]
-  ]
-
-  legPositions.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, coat)
-    leg.position.set(x, y, z)
-    leg.castShadow = true
-    group.add(leg)
-  })
-
-  group.traverse((child) => {
-    if (child.isMesh) {
-      child.castShadow = true
-      child.receiveShadow = child.receiveShadow ?? false
-    }
-  })
-
-  return group
-}
-
-const horse = createHorse()
-horse.position.set(-4, 0, 4)
-scene.add(horse)
-
-const statusLabel = document.querySelector('[data-status]')
-const tipLabel = document.querySelector('[data-tip]')
-
-let isMounted = false
-const pressedKeys = new Set()
-const clock = new THREE.Clock()
-const raycaster = new THREE.Raycaster()
-const pointer = new THREE.Vector2()
-const upAxis = new THREE.Vector3(0, 1, 0)
-const cameraOffset = new THREE.Vector3(0, 4, 8)
-const lookOffset = new THREE.Vector3(0, 2, 0)
-
-const updateStatusText = () => {
-  if (!statusLabel) return
-  if (isMounted) {
-    statusLabel.textContent = '¡Estás montando! Usa WASD o las flechas para cabalgar.'
-    statusLabel.classList.add('status--mounted')
-  } else {
-    statusLabel.textContent = 'Haz clic en el caballo para montarlo.'
-    statusLabel.classList.remove('status--mounted')
+  const data = {
+    mesh,
+    speed: THREE.MathUtils.randFloat(25, 65),
+    spin: new THREE.Vector3(
+      THREE.MathUtils.randFloat(-0.6, 0.6),
+      THREE.MathUtils.randFloat(-0.6, 0.6),
+      THREE.MathUtils.randFloat(-0.6, 0.6)
+    )
   }
+  resetAsteroid(data, true)
+  asteroids.push(data)
 }
 
-const mountHorse = () => {
-  if (isMounted) return
-  isMounted = true
-  document.body.classList.add('mounted')
-  controls.enabled = false
-  updateStatusText()
-  if (tipLabel) tipLabel.textContent = 'Mantén presionado espacio para galopar. Presiona Esc para bajar.'
-}
-
-const dismountHorse = () => {
-  if (!isMounted) return
-  isMounted = false
-  document.body.classList.remove('mounted')
-  controls.enabled = true
-  updateStatusText()
-  if (tipLabel) {
-    tipLabel.textContent =
-      'Explora libremente con el mouse o vuelve a subirte haciendo clic en el caballo.'
-  }
-}
-
-updateStatusText()
-
-const clampPosition = (vector, limit = 30) => {
-  vector.x = THREE.MathUtils.clamp(vector.x, -limit, limit)
-  vector.z = THREE.MathUtils.clamp(vector.z, -limit, limit)
-}
-
-const handlePointerDown = (event) => {
-  pointer.x = (event.clientX / window.innerWidth) * 2 - 1
-  pointer.y = -(event.clientY / window.innerHeight) * 2 + 1
-
-  raycaster.setFromCamera(pointer, camera)
-  const intersects = raycaster.intersectObject(horse, true)
-
-  if (intersects.length > 0) {
-    mountHorse()
-  }
-}
-
-canvas.addEventListener('pointerdown', handlePointerDown)
+updateHud()
 
 window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase()
-  if (key === 'escape') {
-    dismountHorse()
+  const controllable = [
+    'w',
+    'a',
+    's',
+    'd',
+    'q',
+    'e',
+    'arrowup',
+    'arrowdown',
+    'arrowleft',
+    'arrowright',
+    ' ',
+    'shift'
+  ]
+
+  if (controllable.includes(key)) {
+    event.preventDefault()
+  }
+
+  if (key === 'r') {
+    if (gameOver) {
+      resetGame()
+    }
     return
   }
 
-  const controlKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ']
-  if (controlKeys.includes(key)) {
-    event.preventDefault()
+  keys.add(key)
+
+  if ((key === ' ' || key === 'enter') && !gameOver) {
+    fireLasers()
   }
-  pressedKeys.add(key)
 })
 
 window.addEventListener('keyup', (event) => {
-  pressedKeys.delete(event.key.toLowerCase())
+  keys.delete(event.key.toLowerCase())
 })
 
-const animateHorse = (delta) => {
-  if (!isMounted) return
-
-  const turnSpeed = 2.2
-  const walkSpeed = 6
-  const gallopSpeed = 12
-
-  const left = pressedKeys.has('a') || pressedKeys.has('arrowleft')
-  const right = pressedKeys.has('d') || pressedKeys.has('arrowright')
-  const forward = pressedKeys.has('w') || pressedKeys.has('arrowup')
-  const backward = pressedKeys.has('s') || pressedKeys.has('arrowdown')
-  const gallop = pressedKeys.has(' ')
-
-  if (left) {
-    horse.rotation.y += turnSpeed * delta
-  } else if (right) {
-    horse.rotation.y -= turnSpeed * delta
+window.addEventListener('mousedown', () => {
+  if (!gameOver) {
+    fireLasers()
   }
+})
 
-  let moveFactor = 0
-  if (forward) moveFactor += 1
-  if (backward) moveFactor -= 0.5
+window.addEventListener(
+  'touchstart',
+  (event) => {
+    event.preventDefault()
+    if (!gameOver) {
+      fireLasers()
+    }
+  },
+  { passive: false }
+)
 
-  if (moveFactor !== 0) {
-    const speed = gallop ? gallopSpeed : walkSpeed
-    const direction = new THREE.Vector3(
-      Math.sin(horse.rotation.y),
-      0,
-      Math.cos(horse.rotation.y)
-    )
-    direction.multiplyScalar(moveFactor * speed * delta)
-    horse.position.add(direction)
-    clampPosition(horse.position, 28)
-  }
-
-  const desiredCamera = horse.position
-    .clone()
-    .add(cameraOffset.clone().applyAxisAngle(upAxis, horse.rotation.y))
-
-  camera.position.lerp(desiredCamera, 1 - Math.pow(0.001, delta))
-  const lookTarget = horse.position.clone().add(lookOffset)
-  camera.lookAt(lookTarget)
-}
-
-const animate = () => {
-  const delta = clock.getDelta()
-  requestAnimationFrame(animate)
-  animateHorse(delta)
-
-  if (!isMounted) {
-    controls.update()
-  }
-
-  renderer.render(scene, camera)
-}
-
-animate()
-
-const handleResize = () => {
+const resizeObserver = () => {
   const { innerWidth, innerHeight } = window
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
   renderer.setSize(innerWidth, innerHeight)
 }
 
-window.addEventListener('resize', handleResize)
+window.addEventListener('resize', resizeObserver)
+
+renderer.setAnimationLoop(() => {
+  const delta = Math.min(clock.getDelta(), 0.05)
+  const elapsed = clock.elapsedTime
+  handleInput(delta)
+  updateStars(delta)
+  updateAsteroids(delta)
+  updateLasers(delta)
+  updateCamera(delta)
+  animateNebula(elapsed)
+
+  if (shakeStrength > 0.001) {
+    camera.position.x += (Math.random() - 0.5) * shakeStrength
+    camera.position.y += (Math.random() - 0.5) * shakeStrength * 0.6
+    shakeStrength = THREE.MathUtils.lerp(shakeStrength, 0, delta * 3.5)
+  }
+
+  renderer.render(scene, camera)
+})
+
+function createArwing() {
+  const group = new THREE.Group()
+
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: 0xd6e6ff,
+    metalness: 0.35,
+    roughness: 0.2
+  })
+
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: 0x4e63ff,
+    emissive: 0x1a3cff,
+    emissiveIntensity: 0.4,
+    metalness: 0.5,
+    roughness: 0.3
+  })
+
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0x13294b,
+    transparent: true,
+    opacity: 0.8,
+    metalness: 0.1,
+    roughness: 0.05
+  })
+
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.8, 3.8, 12), hullMat)
+  nose.rotation.x = Math.PI / 2
+  nose.position.set(0, 0, -1.4)
+  group.add(nose)
+
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 4.6, 10), hullMat)
+  fuselage.rotation.x = Math.PI / 2
+  group.add(fuselage)
+
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 16), canopyMat)
+  canopy.scale.set(1, 0.7, 1.2)
+  canopy.position.set(0, 0.4, 0.3)
+  group.add(canopy)
+
+  const wingGeometry = new THREE.BoxGeometry(4.4, 0.15, 0.9)
+  const leftWing = new THREE.Mesh(wingGeometry, accentMat)
+  leftWing.position.set(-2.4, 0, 0.6)
+  leftWing.rotation.z = 0.15
+  group.add(leftWing)
+
+  const rightWing = leftWing.clone()
+  rightWing.position.x = 2.4
+  rightWing.rotation.z = -0.15
+  group.add(rightWing)
+
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.6, 1.8), hullMat)
+  fin.position.set(0, 0.7, 1.1)
+  group.add(fin)
+
+  const engineGlow = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.4, 0.4, 0.4, 16),
+    new THREE.MeshBasicMaterial({ color: 0x66f2ff })
+  )
+  engineGlow.position.set(0, -0.2, 2.3)
+  engineGlow.rotation.x = Math.PI / 2
+  group.add(engineGlow)
+
+  group.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = true
+      child.receiveShadow = true
+    }
+  })
+
+  return group
+}
+
+function handleInput(delta) {
+  if (gameOver) return
+
+  const left = keys.has('a') || keys.has('arrowleft')
+  const right = keys.has('d') || keys.has('arrowright')
+  const up = keys.has('w') || keys.has('arrowup')
+  const down = keys.has('s') || keys.has('arrowdown')
+  const yawLeft = keys.has('q')
+  const yawRight = keys.has('e')
+  const boost = keys.has('shift')
+
+  const horizontal = (left ? -1 : 0) + (right ? 1 : 0)
+  const vertical = (up ? 1 : 0) + (down ? -1 : 0)
+  const yaw = (yawLeft ? -1 : 0) + (yawRight ? 1 : 0)
+
+  const strafeSpeed = 38
+  const climbSpeed = 32
+  const yawSpeed = 14
+
+  const targetSpeed = boost ? boostSpeed : baseSpeed
+  currentSpeed = THREE.MathUtils.damp(currentSpeed, targetSpeed, 4, delta)
+  document.body.classList.toggle('boosting', boost)
+
+  ship.position.x += horizontal * strafeSpeed * delta
+  ship.position.y += vertical * climbSpeed * delta
+  ship.position.x = THREE.MathUtils.clamp(ship.position.x, -shipBounds.x, shipBounds.x)
+  ship.position.y = THREE.MathUtils.clamp(ship.position.y, -shipBounds.y, shipBounds.y)
+  ship.position.z -= currentSpeed * delta
+
+  ship.rotation.z = THREE.MathUtils.damp(ship.rotation.z, -horizontal * 0.45, 6, delta)
+  ship.rotation.x = THREE.MathUtils.damp(ship.rotation.x, vertical * 0.35, 6, delta)
+  ship.rotation.y = THREE.MathUtils.damp(ship.rotation.y, yaw * 0.25, 4, delta)
+
+  if (Math.abs(yaw) > 0.01) {
+    ship.position.x += yaw * yawSpeed * delta
+  }
+
+  updateHud()
+}
+
+function fireLasers() {
+  const now = clock.elapsedTime
+  if (now - lastShotTime < 0.15) return
+  lastShotTime = now
+
+  gunOffsets.forEach((offset) => {
+    const glow = new THREE.Mesh(laserGeometry, laserMaterial.clone())
+    const worldOffset = offset.clone().applyQuaternion(ship.quaternion)
+    glow.position.copy(ship.position).add(worldOffset)
+    glow.userData.velocity = new THREE.Vector3(0, 0, -1)
+      .applyQuaternion(ship.quaternion)
+      .multiplyScalar(240)
+    glow.userData.age = 0
+    scene.add(glow)
+    lasers.push(glow)
+  })
+}
+
+function updateLasers(delta) {
+  for (let i = lasers.length - 1; i >= 0; i -= 1) {
+    const laser = lasers[i]
+    laser.position.addScaledVector(laser.userData.velocity, delta)
+    laser.userData.age += delta
+
+    if (laser.userData.age > 2.4) {
+      removeLaser(i)
+      continue
+    }
+
+    checkLaserHits(laser, i)
+  }
+}
+
+function removeLaser(index) {
+  const laser = lasers[index]
+  scene.remove(laser)
+  laser.material.dispose?.()
+  lasers.splice(index, 1)
+}
+
+function checkLaserHits(laser, index) {
+  for (const asteroid of asteroids) {
+    const distance = asteroid.mesh.position.distanceTo(laser.position)
+    const radius = asteroid.mesh.userData.radius ?? 1.5
+    if (distance < radius + 0.6) {
+      score += 50
+      hud.mission.textContent = 'Nice shot! Keep the lane open.'
+      shakeStrength = Math.min(shakeStrength + 0.06, 0.2)
+      updateHud()
+      resetAsteroid(asteroid, false)
+      removeLaser(index)
+      return
+    }
+  }
+}
+
+function updateAsteroids(delta) {
+  asteroids.forEach((asteroid) => {
+    asteroid.mesh.position.z += (currentSpeed * 0.7 + asteroid.speed) * delta
+    asteroid.mesh.rotation.x += asteroid.spin.x * delta
+    asteroid.mesh.rotation.y += asteroid.spin.y * delta
+    asteroid.mesh.rotation.z += asteroid.spin.z * delta
+
+    if (asteroid.mesh.position.z > camera.position.z + 25) {
+      resetAsteroid(asteroid, false)
+    }
+
+    if (!gameOver) {
+      const distance = asteroid.mesh.position.distanceTo(ship.position)
+      const hitRadius = (asteroid.mesh.userData.radius ?? 2) + ship.userData.colliderRadius
+      if (distance < hitRadius) {
+        handleShipImpact(asteroid)
+      }
+    }
+  })
+}
+
+function resetAsteroid(asteroid, initial) {
+  const scale = THREE.MathUtils.randFloat(0.8, 3.8)
+  asteroid.mesh.scale.setScalar(scale)
+  asteroid.mesh.userData.radius = scale * 0.8
+  asteroid.mesh.position.set(
+    THREE.MathUtils.randFloatSpread(60),
+    THREE.MathUtils.randFloatSpread(28),
+    ship.position.z - (initial ? THREE.MathUtils.randFloat(30, 520) : THREE.MathUtils.randFloat(160, 380))
+  )
+  asteroid.mesh.rotation.set(
+    Math.random() * Math.PI,
+    Math.random() * Math.PI,
+    Math.random() * Math.PI
+  )
+}
+
+function handleShipImpact(asteroid) {
+  if (gameOver) return
+  resetAsteroid(asteroid, false)
+  shield -= 18
+  shakeStrength = 0.65
+  hud.mission.textContent = shield <= 0 ? 'Hull breached! Press R to retry.' : 'Shield hit! Thread the gap!'
+  if (shield <= 0) {
+    shield = 0
+    gameOver = true
+    document.body.classList.add('game-over')
+  }
+  updateHud()
+}
+
+function updateStars(delta) {
+  for (let i = 0; i < starCount; i += 1) {
+    const index = i * 3
+    starPositions[index + 2] += currentSpeed * delta * 0.6
+    if (starPositions[index + 2] > camera.position.z + 30) {
+      starPositions[index] = THREE.MathUtils.randFloatSpread(180)
+      starPositions[index + 1] = THREE.MathUtils.randFloatSpread(180)
+      starPositions[index + 2] = ship.position.z - starDepth
+    }
+  }
+  starGeometry.attributes.position.needsUpdate = true
+}
+
+function animateNebula(elapsed) {
+  nebula.rotation.y = elapsed * 0.01
+  nebula.rotation.x = Math.sin(elapsed * 0.05) * 0.02
+}
+
+function updateCamera(delta) {
+  const desiredPosition = ship.position.clone().add(cameraOffset)
+  camera.position.lerp(desiredPosition, 1 - Math.pow(0.001, delta))
+  const target = ship.position.clone().add(lookOffset)
+  camera.lookAt(target)
+}
+
+function updateHud() {
+  if (hud.score) {
+    hud.score.textContent = score.toString().padStart(6, '0')
+  }
+  if (hud.shield) {
+    hud.shield.textContent = `${Math.max(0, Math.round(shield))}%`
+  }
+  if (hud.speed) {
+    hud.speed.textContent = `${Math.round(currentSpeed).toString().padStart(3, '0')} u/s`
+  }
+}
+
+function resetGame() {
+  score = 0
+  shield = 100
+  currentSpeed = baseSpeed
+  ship.position.set(0, 0, -30)
+  ship.rotation.set(0, 0, 0)
+  lasers.forEach((laser) => {
+    scene.remove(laser)
+    laser.material.dispose?.()
+  })
+  lasers.length = 0
+  asteroids.forEach((asteroid) => resetAsteroid(asteroid, true))
+  hud.mission.textContent = 'Asteroid belt ahead. Keep your sights forward!'
+  document.body.classList.remove('game-over')
+  gameOver = false
+  updateHud()
+}
