@@ -5,24 +5,22 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 const app = document.querySelector('#app')
 
 app.innerHTML = `
-  <canvas id="farm-canvas"></canvas>
+  <canvas id="wedding-canvas"></canvas>
   <section class="hud">
     <div class="hud__header">
-      <h1>Granjita interactiva</h1>
-      <p class="status" data-status>Haz clic en el caballo para montarlo.</p>
+      <h1>Boda Mexicana</h1>
+      <p class="status" data-status>Explora el salón de eventos</p>
     </div>
-    <p data-tip>Usa el mouse para explorar. Presiona <kbd>Esc</kbd> para bajar del caballo.</p>
+    <p data-tip>Usa el mouse para explorar la escena. Observa la pista de baile y el grupo versátil.</p>
     <ul class="actions">
-      <li><strong>W / ↑</strong> Avanza</li>
-      <li><strong>S / ↓</strong> Retrocede suave</li>
-      <li><strong>A / ←</strong> Gira a la izquierda</li>
-      <li><strong>D / →</strong> Gira a la derecha</li>
-      <li><strong>Espacio</strong> Galope más rápido</li>
+      <li><strong>Mouse</strong> Rotar cámara</li>
+      <li><strong>Rueda</strong> Acercar/Alejar</li>
+      <li><strong>Click + Arrastrar</strong> Mover vista</li>
     </ul>
   </section>
 `
 
-const canvas = document.getElementById('farm-canvas')
+const canvas = document.getElementById('wedding-canvas')
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -30,439 +28,571 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 renderer.setSize(window.innerWidth, window.innerHeight)
 
 const scene = new THREE.Scene()
-scene.background = new THREE.Color(0x87ceeb)
-scene.fog = new THREE.Fog(0x87ceeb, 45, 160)
+scene.background = new THREE.Color(0x1a0f0a)
+scene.fog = new THREE.Fog(0x1a0f0a, 30, 80)
 
 const camera = new THREE.PerspectiveCamera(
   60,
   window.innerWidth / window.innerHeight,
   0.1,
-  400
+  200
 )
-camera.position.set(25, 18, 25)
+camera.position.set(15, 12, 15)
 
 const controls = new OrbitControls(camera, renderer.domElement)
-controls.target.set(0, 2, 0)
+controls.target.set(0, 3, 0)
 controls.enableDamping = true
-controls.maxPolarAngle = Math.PI / 2.1
+controls.maxPolarAngle = Math.PI / 1.8
+controls.minDistance = 5
+controls.maxDistance = 40
 
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x2f7a0b, 0.85)
-scene.add(hemiLight)
+// Iluminación cálida para el salón
+const ambientLight = new THREE.AmbientLight(0xfff5e1, 0.4)
+scene.add(ambientLight)
 
-const sun = new THREE.DirectionalLight(0xfff4c1, 1.1)
-sun.position.set(35, 50, 20)
-sun.castShadow = true
-sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.camera.left = -60
-sun.shadow.camera.right = 60
-sun.shadow.camera.top = 60
-sun.shadow.camera.bottom = -60
-scene.add(sun)
+// Luces principales del salón
+const mainLight = new THREE.DirectionalLight(0xfff5e1, 0.8)
+mainLight.position.set(0, 15, 0)
+mainLight.castShadow = true
+mainLight.shadow.mapSize.set(2048, 2048)
+mainLight.shadow.camera.left = -25
+mainLight.shadow.camera.right = 25
+mainLight.shadow.camera.top = 25
+mainLight.shadow.camera.bottom = -25
+mainLight.shadow.camera.near = 0.1
+mainLight.shadow.camera.far = 50
+scene.add(mainLight)
 
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({ color: 0x6ab04c })
+// Luces de color para ambiente festivo
+const redLight = new THREE.PointLight(0xff4444, 0.6, 20)
+redLight.position.set(-8, 8, -8)
+scene.add(redLight)
+
+const greenLight = new THREE.PointLight(0x44ff44, 0.6, 20)
+greenLight.position.set(8, 8, 8)
+scene.add(greenLight)
+
+const whiteLight = new THREE.PointLight(0xffffff, 0.8, 15)
+whiteLight.position.set(0, 10, 0)
+scene.add(whiteLight)
+
+// Crear el salón de eventos
+const hallSize = 40
+const wallHeight = 12
+const wallThickness = 0.5
+
+// Piso del salón
+const floorMaterial = new THREE.MeshStandardMaterial({ 
+  color: 0x3a2a1f,
+  roughness: 0.7,
+  metalness: 0.1
+})
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(hallSize, hallSize),
+  floorMaterial
 )
-ground.rotation.x = -Math.PI / 2
-ground.receiveShadow = true
-scene.add(ground)
+floor.rotation.x = -Math.PI / 2
+floor.receiveShadow = true
+scene.add(floor)
 
-const dirtPath = new THREE.Mesh(
-  new THREE.BoxGeometry(60, 0.2, 6),
-  new THREE.MeshStandardMaterial({ color: 0xc49b63 })
+// Pista de baile central (el centro de la escena)
+const danceFloorSize = 12
+const danceFloorMaterial = new THREE.MeshStandardMaterial({ 
+  color: 0x2a1a0f,
+  roughness: 0.3,
+  metalness: 0.2
+})
+const danceFloor = new THREE.Mesh(
+  new THREE.CircleGeometry(danceFloorSize / 2, 32),
+  danceFloorMaterial
 )
-dirtPath.position.set(0, 0.05, 0)
-dirtPath.receiveShadow = true
-scene.add(dirtPath)
+danceFloor.rotation.x = -Math.PI / 2
+danceFloor.position.y = 0.01
+danceFloor.receiveShadow = true
+scene.add(danceFloor)
 
-const addField = (x, z, color) => {
-  const field = new THREE.Mesh(
-    new THREE.BoxGeometry(10, 0.4, 16),
-    new THREE.MeshStandardMaterial({ color })
+// Patrón de pista de baile (tablones de madera)
+for (let i = 0; i < 8; i++) {
+  const plank = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.02, danceFloorSize),
+    new THREE.MeshStandardMaterial({ color: 0x1a0f0a })
   )
-  field.position.set(x, 0.2, z)
-  field.receiveShadow = true
-  scene.add(field)
+  plank.rotation.x = -Math.PI / 2
+  plank.position.set((i - 3.5) * 0.3, 0.02, 0)
+  scene.add(plank)
 }
 
-addField(-18, -18, 0xa66a2c)
-addField(-5, -18, 0xc97c38)
-addField(8, -18, 0xa66a2c)
+// Paredes del salón
+const wallMaterial = new THREE.MeshStandardMaterial({ 
+  color: 0xf5e6d3,
+  roughness: 0.8
+})
 
-const addTree = (x, z) => {
-  const tree = new THREE.Group()
+// Pared frontal (donde está el escenario)
+const frontWall = new THREE.Mesh(
+  new THREE.BoxGeometry(hallSize, wallHeight, wallThickness),
+  wallMaterial
+)
+frontWall.position.set(0, wallHeight / 2, -hallSize / 2)
+frontWall.receiveShadow = true
+scene.add(frontWall)
 
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.6, 0.8, 4, 12),
-    new THREE.MeshStandardMaterial({ color: 0x8b5a2b })
-  )
-  trunk.position.y = 2
-  trunk.castShadow = true
-  trunk.receiveShadow = true
+// Pared trasera
+const backWall = new THREE.Mesh(
+  new THREE.BoxGeometry(hallSize, wallHeight, wallThickness),
+  wallMaterial
+)
+backWall.position.set(0, wallHeight / 2, hallSize / 2)
+backWall.receiveShadow = true
+scene.add(backWall)
 
-  const leaves = new THREE.Mesh(
-    new THREE.SphereGeometry(2.3, 16, 16),
-    new THREE.MeshStandardMaterial({ color: 0x2e7d32 })
-  )
-  leaves.position.y = 4.3
-  leaves.castShadow = true
+// Pared izquierda
+const leftWall = new THREE.Mesh(
+  new THREE.BoxGeometry(wallThickness, wallHeight, hallSize),
+  wallMaterial
+)
+leftWall.position.set(-hallSize / 2, wallHeight / 2, 0)
+leftWall.receiveShadow = true
+scene.add(leftWall)
 
-  tree.add(trunk)
-  tree.add(leaves)
-  tree.position.set(x, 0, z)
-  scene.add(tree)
-}
+// Pared derecha
+const rightWall = new THREE.Mesh(
+  new THREE.BoxGeometry(wallThickness, wallHeight, hallSize),
+  wallMaterial
+)
+rightWall.position.set(hallSize / 2, wallHeight / 2, 0)
+rightWall.receiveShadow = true
+scene.add(rightWall)
 
-;[
-  [-25, 10],
-  [-30, -5],
-  [30, 5],
-  [22, -12],
-  [28, -25],
-  [-15, 25]
-].forEach(([x, z]) => addTree(x, z))
+// Techo
+const ceilingMaterial = new THREE.MeshStandardMaterial({ 
+  color: 0xe8dcc8,
+  roughness: 0.9
+})
+const ceiling = new THREE.Mesh(
+  new THREE.PlaneGeometry(hallSize, hallSize),
+  ceilingMaterial
+)
+ceiling.rotation.x = Math.PI / 2
+ceiling.position.y = wallHeight
+ceiling.receiveShadow = true
+scene.add(ceiling)
 
-const createFence = (size = 40) => {
-  const fenceGroup = new THREE.Group()
-  const postGeometry = new THREE.BoxGeometry(0.4, 2.8, 0.4)
-  const railGeometry = new THREE.BoxGeometry(size * 2, 0.25, 0.25)
-  const material = new THREE.MeshStandardMaterial({ color: 0xe1c699 })
+// Escenario para el grupo versátil (frente a la pista de baile)
+const stageWidth = 8
+const stageDepth = 3
+const stageHeight = 0.3
+const stageMaterial = new THREE.MeshStandardMaterial({ 
+  color: 0x8b4513,
+  roughness: 0.6
+})
 
-  for (let i = -size; i <= size; i += 4) {
-    const postFront = new THREE.Mesh(postGeometry, material)
-    postFront.position.set(i, 1.4, size)
-    postFront.castShadow = true
-    fenceGroup.add(postFront)
+const stage = new THREE.Mesh(
+  new THREE.BoxGeometry(stageWidth, stageHeight, stageDepth),
+  stageMaterial
+)
+stage.position.set(0, stageHeight / 2, -danceFloorSize / 2 - stageDepth / 2 - 2)
+stage.castShadow = true
+stage.receiveShadow = true
+scene.add(stage)
 
-    const postBack = postFront.clone()
-    postBack.position.z = -size
-    fenceGroup.add(postBack)
+// Borde del escenario
+const stageBorder = new THREE.Mesh(
+  new THREE.BoxGeometry(stageWidth + 0.2, 0.1, stageDepth + 0.2),
+  new THREE.MeshStandardMaterial({ color: 0x654321 })
+)
+stageBorder.position.set(0, stageHeight + 0.05, stage.position.z)
+scene.add(stageBorder)
 
-    if (i === -size || i === size) {
-      const postLeft = postFront.clone()
-      postLeft.position.set(size, 1.4, i)
-      fenceGroup.add(postLeft)
-
-      const postRight = postFront.clone()
-      postRight.position.set(-size, 1.4, i)
-      fenceGroup.add(postRight)
-    }
-  }
-
-  const frontRail = new THREE.Mesh(railGeometry, material)
-  frontRail.position.set(0, 2.1, size)
-  frontRail.castShadow = true
-  fenceGroup.add(frontRail)
-
-  const backRail = frontRail.clone()
-  backRail.position.z = -size
-  fenceGroup.add(backRail)
-
-  const sideRail = new THREE.Mesh(
-    new THREE.BoxGeometry(0.25, 0.25, size * 2),
-    material
-  )
-  sideRail.position.set(size, 2.1, 0)
-  sideRail.castShadow = true
-  fenceGroup.add(sideRail)
-
-  const sideRailOpp = sideRail.clone()
-  sideRailOpp.position.x = -size
-  fenceGroup.add(sideRailOpp)
-
-  scene.add(fenceGroup)
-}
-
-createFence(32)
-
-const createAnimal = ({ bodyColor, accentColor, scale }) => {
+// Crear grupo versátil (músicos)
+const createMusician = (x, instrumentColor = 0x4a4a4a) => {
   const group = new THREE.Group()
-  const matBody = new THREE.MeshStandardMaterial({ color: bodyColor })
-  const matAccent = new THREE.MeshStandardMaterial({
-    color: accentColor ?? bodyColor
-  })
-
+  
+  // Cuerpo
   const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.8, 1, 1).scale(scale, scale, scale),
-    matBody
+    new THREE.CylinderGeometry(0.3, 0.3, 1.2, 8),
+    new THREE.MeshStandardMaterial({ color: 0x2c2c2c })
   )
-  body.position.y = 0.9 * scale
+  body.position.y = 0.6
   body.castShadow = true
   group.add(body)
-
+  
+  // Cabeza
   const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.8, 0.8, 0.8).scale(scale, scale, scale),
-    matBody
+    new THREE.SphereGeometry(0.25, 16, 16),
+    new THREE.MeshStandardMaterial({ color: 0xffdbac })
   )
-  head.position.set(1.2 * scale, 1.3 * scale, 0)
+  head.position.y = 1.5
   head.castShadow = true
   group.add(head)
-
-  const snout = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.4, 0.5).scale(scale, scale, scale),
-    matAccent
+  
+  // Instrumento (guitarra o teclado)
+  const instrument = new THREE.Mesh(
+    new THREE.BoxGeometry(0.8, 0.05, 0.3),
+    new THREE.MeshStandardMaterial({ color: instrumentColor })
   )
-  snout.position.set(1.55 * scale, 1.1 * scale, 0)
-  snout.castShadow = true
-  group.add(snout)
-
-  const legGeometry = new THREE.BoxGeometry(0.3, 0.8, 0.3).scale(
-    scale,
-    scale,
-    scale
-  )
-  const legMaterial = new THREE.MeshStandardMaterial({ color: 0x4a2f1b })
-  const legOffsets = [
-    [-0.6, 0, -0.3],
-    [0.6, 0, -0.3],
-    [-0.6, 0, 0.3],
-    [0.6, 0, 0.3]
-  ]
-
-  legOffsets.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, legMaterial)
-    leg.position.set(x * scale, 0.4 * scale, z * scale)
-    leg.castShadow = true
-    group.add(leg)
-  })
-
+  instrument.position.set(0.4, 0.8, 0)
+  instrument.castShadow = true
+  group.add(instrument)
+  
+  group.position.set(x, stageHeight, stage.position.z)
   return group
 }
 
-const animals = [
-  { bodyColor: 0xffffff, accentColor: 0xffc0cb, scale: 1, position: [-10, -6] },
-  { bodyColor: 0xf8a5c2, accentColor: 0xffd1dc, scale: 0.9, position: [-6, -9] },
-  { bodyColor: 0xf9f7cf, accentColor: 0xf6e58d, scale: 0.6, position: [4, -5] },
-  { bodyColor: 0xc7ecee, accentColor: 0x95afc0, scale: 0.85, position: [7, -8] }
+// Crear varios músicos
+const musicians = []
+const musicianPositions = [-2.5, -0.8, 0.8, 2.5]
+const instrumentColors = [0x8b4513, 0x2c2c2c, 0x654321, 0x4a4a4a]
+
+musicianPositions.forEach((x, i) => {
+  const musician = createMusician(x, instrumentColors[i])
+  musicians.push(musician)
+  scene.add(musician)
+})
+
+// Micrófonos en el escenario
+const createMicrophone = (x) => {
+  const micGroup = new THREE.Group()
+  
+  const stand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.02, 1.5, 8),
+    new THREE.MeshStandardMaterial({ color: 0x333333 })
+  )
+  stand.position.y = 0.75
+  micGroup.add(stand)
+  
+  const mic = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 16, 16),
+    new THREE.MeshStandardMaterial({ color: 0x1a1a1a })
+  )
+  mic.position.y = 1.5
+  micGroup.add(mic)
+  
+  micGroup.position.set(x, stageHeight, stage.position.z - 0.5)
+  return micGroup
+}
+
+const mic1 = createMicrophone(-1.2)
+const mic2 = createMicrophone(1.2)
+scene.add(mic1)
+scene.add(mic2)
+
+// Altavoces en el escenario
+const createSpeaker = (x, side) => {
+  const speaker = new THREE.Mesh(
+    new THREE.BoxGeometry(0.8, 1.2, 0.6),
+    new THREE.MeshStandardMaterial({ color: 0x1a1a1a })
+  )
+  speaker.position.set(x, stageHeight + 0.6, stage.position.z + side * 0.3)
+  speaker.castShadow = true
+  return speaker
+}
+
+scene.add(createSpeaker(-3.5, -1))
+scene.add(createSpeaker(3.5, -1))
+
+// Mesas alrededor de la pista de baile
+const createTable = (x, z) => {
+  const tableGroup = new THREE.Group()
+  
+  // Mesa
+  const tableTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.2, 1.2, 0.05, 16),
+    new THREE.MeshStandardMaterial({ color: 0x8b4513 })
+  )
+  tableTop.position.y = 0.75
+  tableTop.castShadow = true
+  tableTop.receiveShadow = true
+  tableGroup.add(tableTop)
+  
+  // Base de la mesa
+  const tableBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.15, 0.2, 0.7, 8),
+    new THREE.MeshStandardMaterial({ color: 0x654321 })
+  )
+  tableBase.position.y = 0.35
+  tableBase.castShadow = true
+  tableGroup.add(tableBase)
+  
+  // Mantel decorativo (colores mexicanos)
+  const tablecloth = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.3, 1.3, 0.02, 16),
+    new THREE.MeshStandardMaterial({ 
+      color: Math.random() > 0.5 ? 0xff0000 : 0x00ff00,
+      roughness: 0.9
+    })
+  )
+  tablecloth.position.y = 0.72
+  tableGroup.add(tablecloth)
+  
+  // Centro de mesa (flores)
+  const centerpiece = new THREE.Mesh(
+    new THREE.ConeGeometry(0.15, 0.3, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffd700 })
+  )
+  centerpiece.position.y = 0.9
+  centerpiece.castShadow = true
+  tableGroup.add(centerpiece)
+  
+  // Pétalos de flores
+  for (let i = 0; i < 6; i++) {
+    const petal = new THREE.Mesh(
+      new THREE.SphereGeometry(0.08, 8, 8),
+      new THREE.MeshStandardMaterial({ 
+        color: Math.random() > 0.5 ? 0xff1493 : 0xff6347 
+      })
+    )
+    const angle = (i / 6) * Math.PI * 2
+    petal.position.set(
+      Math.cos(angle) * 0.2,
+      0.95,
+      Math.sin(angle) * 0.2
+    )
+    tableGroup.add(petal)
+  }
+  
+  tableGroup.position.set(x, 0, z)
+  return tableGroup
+}
+
+// Crear mesas alrededor de la pista
+const tablePositions = [
+  [-8, 6], [0, 6], [8, 6],
+  [-8, -6], [0, -6], [8, -6],
+  [-10, 0], [10, 0]
 ]
 
-animals.forEach((config) => {
-  const animal = createAnimal(config)
-  animal.position.set(config.position[0], 0, config.position[1])
-  scene.add(animal)
+tablePositions.forEach(([x, z]) => {
+  const table = createTable(x, z)
+  scene.add(table)
 })
 
-const createHorse = () => {
-  const group = new THREE.Group()
-  const coat = new THREE.MeshStandardMaterial({ color: 0x8d5524 })
-  const maneMat = new THREE.MeshStandardMaterial({ color: 0x2f1b0c })
-  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x3c3b3d })
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 0.9), coat)
-  body.position.y = 1.7
-  body.castShadow = true
-  group.add(body)
-
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.2, 0.7), coat)
-  neck.position.set(1.7, 2.2, 0)
-  neck.rotation.z = -0.2
-  neck.castShadow = true
-  group.add(neck)
-
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.6), coat)
-  head.position.set(2.4, 2.5, 0)
-  head.castShadow = true
-  group.add(head)
-
-  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.5), saddleMat)
-  muzzle.position.set(2.8, 2.3, 0)
-  muzzle.castShadow = true
-  group.add(muzzle)
-
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 0.8), maneMat)
-  mane.position.set(1.1, 2.5, 0)
-  mane.castShadow = true
-  group.add(mane)
-
-  const tail = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.15, 0.4, 2, 8),
-    maneMat
+// Sillas alrededor de las mesas
+const createChair = (x, z, rotation) => {
+  const chairGroup = new THREE.Group()
+  
+  // Asiento
+  const seat = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.1, 0.5),
+    new THREE.MeshStandardMaterial({ color: 0x654321 })
   )
-  tail.position.set(-1.5, 1.4, 0)
-  tail.rotation.x = Math.PI / 10
-  tail.castShadow = true
-  group.add(tail)
-
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 0.9), saddleMat)
-  saddle.position.set(0.2, 2.4, 0)
-  saddle.castShadow = true
-  group.add(saddle)
-
-  const stirrupGeo = new THREE.TorusGeometry(0.2, 0.05, 8, 12)
-  const stirrupMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea })
-  const stirrupL = new THREE.Mesh(stirrupGeo, stirrupMat)
-  stirrupL.rotation.x = Math.PI / 2
-  stirrupL.position.set(0.4, 1.7, 0.55)
-  group.add(stirrupL)
-  const stirrupR = stirrupL.clone()
-  stirrupR.position.z = -0.55
-  group.add(stirrupR)
-
-  const legGeometry = new THREE.BoxGeometry(0.35, 1.6, 0.35)
+  seat.position.y = 0.4
+  seat.castShadow = true
+  chairGroup.add(seat)
+  
+  // Respaldo
+  const back = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.6, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x654321 })
+  )
+  back.position.set(0, 0.7, -0.2)
+  back.castShadow = true
+  chairGroup.add(back)
+  
+  // Patas
+  const legGeometry = new THREE.BoxGeometry(0.05, 0.4, 0.05)
+  const legMaterial = new THREE.MeshStandardMaterial({ color: 0x4a2f1b })
   const legPositions = [
-    [1, 0.8, 0.3],
-    [-0.8, 0.8, 0.3],
-    [1, 0.8, -0.3],
-    [-0.8, 0.8, -0.3]
+    [-0.2, 0.2, -0.2],
+    [0.2, 0.2, -0.2],
+    [-0.2, 0.2, 0.2],
+    [0.2, 0.2, 0.2]
   ]
-
-  legPositions.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, coat)
-    leg.position.set(x, y, z)
+  
+  legPositions.forEach(([px, py, pz]) => {
+    const leg = new THREE.Mesh(legGeometry, legMaterial)
+    leg.position.set(px, py, pz)
     leg.castShadow = true
-    group.add(leg)
+    chairGroup.add(leg)
   })
+  
+  chairGroup.position.set(x, 0, z)
+  chairGroup.rotation.y = rotation
+  return chairGroup
+}
 
-  group.traverse((child) => {
-    if (child.isMesh) {
-      child.castShadow = true
-      child.receiveShadow = child.receiveShadow ?? false
-    }
+// Agregar sillas alrededor de cada mesa
+tablePositions.forEach(([tx, tz]) => {
+  const angles = [0, Math.PI / 2, Math.PI, -Math.PI / 2]
+  angles.forEach((angle, i) => {
+    const distance = 1.5
+    const chairX = tx + Math.cos(angle) * distance
+    const chairZ = tz + Math.sin(angle) * distance
+    const chair = createChair(chairX, chairZ, angle + Math.PI)
+    scene.add(chair)
   })
+})
 
+// Decoraciones de papel picado (banderines mexicanos)
+const createPapelPicado = (startX, endX, y, z, color) => {
+  const group = new THREE.Group()
+  const count = 8
+  const step = (endX - startX) / count
+  
+  for (let i = 0; i < count; i++) {
+    const x = startX + i * step
+    const flag = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.8, 0.6),
+      new THREE.MeshStandardMaterial({ 
+        color: color,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9
+      })
+    )
+    flag.position.set(x, y, z)
+    flag.rotation.y = Math.PI / 2
+    group.add(flag)
+  }
+  
   return group
 }
 
-const horse = createHorse()
-horse.position.set(-4, 0, 4)
-scene.add(horse)
+// Papel picado en colores mexicanos (verde, blanco, rojo)
+const papelPicado1 = createPapelPicado(-hallSize/2 + 2, hallSize/2 - 2, 9, -hallSize/2 + 1, 0xff0000)
+scene.add(papelPicado1)
 
-const statusLabel = document.querySelector('[data-status]')
-const tipLabel = document.querySelector('[data-tip]')
+const papelPicado2 = createPapelPicado(-hallSize/2 + 2, hallSize/2 - 2, 8.5, -hallSize/2 + 1, 0xffffff)
+scene.add(papelPicado2)
 
-let isMounted = false
-const pressedKeys = new Set()
-const clock = new THREE.Clock()
-const raycaster = new THREE.Raycaster()
-const pointer = new THREE.Vector2()
-const upAxis = new THREE.Vector3(0, 1, 0)
-const cameraOffset = new THREE.Vector3(0, 4, 8)
-const lookOffset = new THREE.Vector3(0, 2, 0)
+const papelPicado3 = createPapelPicado(-hallSize/2 + 2, hallSize/2 - 2, 8, -hallSize/2 + 1, 0x00ff00)
+scene.add(papelPicado3)
 
-const updateStatusText = () => {
-  if (!statusLabel) return
-  if (isMounted) {
-    statusLabel.textContent = '¡Estás montando! Usa WASD o las flechas para cabalgar.'
-    statusLabel.classList.add('status--mounted')
-  } else {
-    statusLabel.textContent = 'Haz clic en el caballo para montarlo.'
-    statusLabel.classList.remove('status--mounted')
-  }
+// Luces decorativas colgantes
+const createHangingLight = (x, z, color) => {
+  const group = new THREE.Group()
+  
+  // Cable
+  const cable = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.02, 2, 8),
+    new THREE.MeshStandardMaterial({ color: 0x333333 })
+  )
+  cable.position.y = wallHeight - 1
+  group.add(cable)
+  
+  // Lámpara
+  const lamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.15, 16, 16),
+    new THREE.MeshStandardMaterial({ 
+      color: color,
+      emissive: color,
+      emissiveIntensity: 0.5
+    })
+  )
+  lamp.position.y = wallHeight - 2
+  group.add(lamp)
+  
+  // Luz puntual
+  const light = new THREE.PointLight(color, 0.5, 5)
+  light.position.set(0, wallHeight - 2, 0)
+  group.add(light)
+  
+  group.position.set(x, 0, z)
+  return group
 }
 
-const mountHorse = () => {
-  if (isMounted) return
-  isMounted = true
-  document.body.classList.add('mounted')
-  controls.enabled = false
-  updateStatusText()
-  if (tipLabel) tipLabel.textContent = 'Mantén presionado espacio para galopar. Presiona Esc para bajar.'
-}
+// Luces decorativas alrededor del salón
+const lightPositions = [
+  [-12, -12, 0xff4444],
+  [12, -12, 0x44ff44],
+  [-12, 12, 0xffff44],
+  [12, 12, 0xff44ff],
+  [0, -15, 0xffffff]
+]
 
-const dismountHorse = () => {
-  if (!isMounted) return
-  isMounted = false
-  document.body.classList.remove('mounted')
-  controls.enabled = true
-  updateStatusText()
-  if (tipLabel) {
-    tipLabel.textContent =
-      'Explora libremente con el mouse o vuelve a subirte haciendo clic en el caballo.'
-  }
-}
-
-updateStatusText()
-
-const clampPosition = (vector, limit = 30) => {
-  vector.x = THREE.MathUtils.clamp(vector.x, -limit, limit)
-  vector.z = THREE.MathUtils.clamp(vector.z, -limit, limit)
-}
-
-const handlePointerDown = (event) => {
-  pointer.x = (event.clientX / window.innerWidth) * 2 - 1
-  pointer.y = -(event.clientY / window.innerHeight) * 2 + 1
-
-  raycaster.setFromCamera(pointer, camera)
-  const intersects = raycaster.intersectObject(horse, true)
-
-  if (intersects.length > 0) {
-    mountHorse()
-  }
-}
-
-canvas.addEventListener('pointerdown', handlePointerDown)
-
-window.addEventListener('keydown', (event) => {
-  const key = event.key.toLowerCase()
-  if (key === 'escape') {
-    dismountHorse()
-    return
-  }
-
-  const controlKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ']
-  if (controlKeys.includes(key)) {
-    event.preventDefault()
-  }
-  pressedKeys.add(key)
+lightPositions.forEach(([x, z, color]) => {
+  const light = createHangingLight(x, z, color)
+  scene.add(light)
 })
 
-window.addEventListener('keyup', (event) => {
-  pressedKeys.delete(event.key.toLowerCase())
-})
-
-const animateHorse = (delta) => {
-  if (!isMounted) return
-
-  const turnSpeed = 2.2
-  const walkSpeed = 6
-  const gallopSpeed = 12
-
-  const left = pressedKeys.has('a') || pressedKeys.has('arrowleft')
-  const right = pressedKeys.has('d') || pressedKeys.has('arrowright')
-  const forward = pressedKeys.has('w') || pressedKeys.has('arrowup')
-  const backward = pressedKeys.has('s') || pressedKeys.has('arrowdown')
-  const gallop = pressedKeys.has(' ')
-
-  if (left) {
-    horse.rotation.y += turnSpeed * delta
-  } else if (right) {
-    horse.rotation.y -= turnSpeed * delta
-  }
-
-  let moveFactor = 0
-  if (forward) moveFactor += 1
-  if (backward) moveFactor -= 0.5
-
-  if (moveFactor !== 0) {
-    const speed = gallop ? gallopSpeed : walkSpeed
-    const direction = new THREE.Vector3(
-      Math.sin(horse.rotation.y),
-      0,
-      Math.cos(horse.rotation.y)
+// Arreglos florales en las esquinas
+const createFlowerArrangement = (x, z) => {
+  const group = new THREE.Group()
+  
+  // Maceta
+  const pot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.3, 0.25, 0.4, 16),
+    new THREE.MeshStandardMaterial({ color: 0x8b4513 })
+  )
+  pot.position.y = 0.2
+  group.add(pot)
+  
+  // Tallos y flores
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.02, 0.8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x228b22 })
     )
-    direction.multiplyScalar(moveFactor * speed * delta)
-    horse.position.add(direction)
-    clampPosition(horse.position, 28)
+    stem.position.set(
+      Math.cos(angle) * 0.15,
+      0.6,
+      Math.sin(angle) * 0.15
+    )
+    group.add(stem)
+    
+    // Flor
+    const flower = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 16, 16),
+      new THREE.MeshStandardMaterial({ 
+        color: Math.random() > 0.5 ? 0xff1493 : 0xff6347 
+      })
+    )
+    flower.position.set(
+      Math.cos(angle) * 0.15,
+      1.0,
+      Math.sin(angle) * 0.15
+    )
+    group.add(flower)
   }
+  
+  group.position.set(x, 0, z)
+  return group
+}
 
-  const desiredCamera = horse.position
-    .clone()
-    .add(cameraOffset.clone().applyAxisAngle(upAxis, horse.rotation.y))
+// Arreglos florales en las esquinas del salón
+const flowerPositions = [
+  [-hallSize/2 + 1, -hallSize/2 + 1],
+  [hallSize/2 - 1, -hallSize/2 + 1],
+  [-hallSize/2 + 1, hallSize/2 - 1],
+  [hallSize/2 - 1, hallSize/2 - 1]
+]
 
-  camera.position.lerp(desiredCamera, 1 - Math.pow(0.001, delta))
-  const lookTarget = horse.position.clone().add(lookOffset)
-  camera.lookAt(lookTarget)
+flowerPositions.forEach(([x, z]) => {
+  const flowers = createFlowerArrangement(x, z)
+  scene.add(flowers)
+})
+
+// Animación de los músicos (movimiento sutil)
+const clock = new THREE.Clock()
+
+const animateMusicians = (delta) => {
+  musicians.forEach((musician, index) => {
+    // Movimiento sutil de balanceo al ritmo de la música
+    const time = clock.getElapsedTime()
+    musician.rotation.z = Math.sin(time * 2 + index) * 0.05
+    musician.position.y = stageHeight + Math.sin(time * 3 + index) * 0.1
+  })
+}
+
+// Animación de las luces (parpadeo suave)
+const animateLights = (delta) => {
+  const time = clock.getElapsedTime()
+  
+  // Hacer que las luces de color pulsen suavemente
+  redLight.intensity = 0.4 + Math.sin(time * 2) * 0.2
+  greenLight.intensity = 0.4 + Math.sin(time * 2 + Math.PI / 2) * 0.2
+  whiteLight.intensity = 0.6 + Math.sin(time * 1.5) * 0.2
 }
 
 const animate = () => {
   const delta = clock.getDelta()
   requestAnimationFrame(animate)
-  animateHorse(delta)
-
-  if (!isMounted) {
-    controls.update()
-  }
-
+  
+  animateMusicians(delta)
+  animateLights(delta)
+  
+  controls.update()
   renderer.render(scene, camera)
 }
 
