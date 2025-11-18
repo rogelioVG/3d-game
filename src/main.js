@@ -8,14 +8,28 @@ app.innerHTML = `
   <canvas id="wedding-canvas"></canvas>
   <section class="hud">
     <div class="hud__header">
-      <h1>Boda Mexicana</h1>
-      <p class="status" data-status>Explora el salón de eventos</p>
+      <h1>El Payaso del Rodeo</h1>
+      <p class="status" data-status>¡Baila al mismo ritmo!</p>
     </div>
-    <p data-tip>Usa el mouse para explorar la escena. Observa la pista de baile y el grupo versátil.</p>
+    <div class="game-stats">
+      <div class="stat">
+        <span class="stat-label">Vidas:</span>
+        <span class="stat-value" id="lives">3</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Ritmo:</span>
+        <span class="stat-value" id="rhythm">0%</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Puntuación:</span>
+        <span class="stat-value" id="score">0</span>
+      </div>
+    </div>
+    <p data-tip>Usa las flechas o WASD para moverte. Mantén el ritmo con todos los bailarines.</p>
     <ul class="actions">
+      <li><strong>Flechas/WASD</strong> Mover jugador</li>
       <li><strong>Mouse</strong> Rotar cámara</li>
       <li><strong>Rueda</strong> Acercar/Alejar</li>
-      <li><strong>Click + Arrastrar</strong> Mover vista</li>
     </ul>
   </section>
 `
@@ -95,8 +109,8 @@ floor.rotation.x = -Math.PI / 2
 floor.receiveShadow = true
 scene.add(floor)
 
-// Pista de baile central (el centro de la escena)
-const danceFloorSize = 12
+// Pista de baile central (ampliada para el juego)
+const danceFloorSize = 20  // Ampliada de 12 a 20
 const danceFloorMaterial = new THREE.MeshStandardMaterial({ 
   color: 0x2a1a0f,
   roughness: 0.3,
@@ -110,17 +124,6 @@ danceFloor.rotation.x = -Math.PI / 2
 danceFloor.position.y = 0.01
 danceFloor.receiveShadow = true
 scene.add(danceFloor)
-
-// Patrón de pista de baile (tablones de madera)
-for (let i = 0; i < 8; i++) {
-  const plank = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 0.02, danceFloorSize),
-    new THREE.MeshStandardMaterial({ color: 0x1a0f0a })
-  )
-  plank.rotation.x = -Math.PI / 2
-  plank.position.set((i - 3.5) * 0.3, 0.02, 0)
-  scene.add(plank)
-}
 
 // Paredes del salón
 const wallMaterial = new THREE.MeshStandardMaterial({ 
@@ -563,6 +566,385 @@ flowerPositions.forEach(([x, z]) => {
   scene.add(flowers)
 })
 
+// ========== SISTEMA DE JUEGO ==========
+
+// Estado del juego
+let gameState = {
+  lives: 3,
+  score: 0,
+  rhythm: 0,
+  gameOver: false
+}
+
+// Actualizar HUD
+const updateHUD = () => {
+  document.getElementById('lives').textContent = gameState.lives
+  document.getElementById('rhythm').textContent = Math.round(gameState.rhythm) + '%'
+  document.getElementById('score').textContent = Math.floor(gameState.score)
+}
+
+// Crear personaje (jugador)
+const createPlayer = () => {
+  const playerGroup = new THREE.Group()
+  
+  // Cuerpo
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.25, 0.25, 1, 8),
+    new THREE.MeshStandardMaterial({ color: 0xff0000 }) // Rojo para destacar
+  )
+  body.position.y = 0.5
+  body.castShadow = true
+  playerGroup.add(body)
+  
+  // Cabeza
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2, 16, 16),
+    new THREE.MeshStandardMaterial({ color: 0xffdbac })
+  )
+  head.position.y = 1.2
+  head.castShadow = true
+  playerGroup.add(head)
+  
+  // Sombrero de payaso
+  const hat = new THREE.Mesh(
+    new THREE.ConeGeometry(0.3, 0.4, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffff00 })
+  )
+  hat.position.y = 1.5
+  playerGroup.add(hat)
+  
+  // Brazos
+  const leftArm = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, 0.6, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffdbac })
+  )
+  leftArm.position.set(-0.3, 0.7, 0)
+  leftArm.rotation.z = Math.PI / 4
+  playerGroup.add(leftArm)
+  
+  const rightArm = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, 0.6, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffdbac })
+  )
+  rightArm.position.set(0.3, 0.7, 0)
+  rightArm.rotation.z = -Math.PI / 4
+  playerGroup.add(rightArm)
+  
+  // Piernas
+  const leftLeg = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.08, 0.8, 8),
+    new THREE.MeshStandardMaterial({ color: 0x0000ff })
+  )
+  leftLeg.position.set(-0.15, 0, 0)
+  leftLeg.castShadow = true
+  playerGroup.add(leftLeg)
+  
+  const rightLeg = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.08, 0.8, 8),
+    new THREE.MeshStandardMaterial({ color: 0x0000ff })
+  )
+  rightLeg.position.set(0.15, 0, 0)
+  rightLeg.castShadow = true
+  playerGroup.add(rightLeg)
+  
+  playerGroup.position.set(0, 0, 0)
+  
+  // Agregar userData para animación
+  playerGroup.userData = {
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    body,
+    head,
+    phase: 0,
+    speed: 1
+  }
+  
+  return playerGroup
+}
+
+// Crear bailarín (NPC)
+const createDancer = (age = 'adult', skinTone = 0xffdbac, clothingColor = 0x4a90e2) => {
+  const dancerGroup = new THREE.Group()
+  
+  // Escalar según edad
+  let scale = 1
+  if (age === 'child') scale = 0.7
+  if (age === 'elder') scale = 0.9
+  
+  // Cuerpo
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2 * scale, 0.2 * scale, 0.9 * scale, 8),
+    new THREE.MeshStandardMaterial({ color: clothingColor })
+  )
+  body.position.y = 0.45 * scale
+  body.castShadow = true
+  dancerGroup.add(body)
+  
+  // Cabeza
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18 * scale, 16, 16),
+    new THREE.MeshStandardMaterial({ color: skinTone })
+  )
+  head.position.y = 1.1 * scale
+  head.castShadow = true
+  dancerGroup.add(head)
+  
+  // Sombrero variado
+  const hatTypes = ['none', 'cowboy', 'cap']
+  const hatType = hatTypes[Math.floor(Math.random() * hatTypes.length)]
+  
+  if (hatType === 'cowboy') {
+    const hat = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.25 * scale, 0.3 * scale, 0.2 * scale, 16),
+      new THREE.MeshStandardMaterial({ color: 0x8b4513 })
+    )
+    hat.position.y = 1.35 * scale
+    dancerGroup.add(hat)
+  } else if (hatType === 'cap') {
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2 * scale, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0x1a1a1a })
+    )
+    cap.position.y = 1.3 * scale
+    cap.scale.y = 0.5
+    dancerGroup.add(cap)
+  }
+  
+  // Brazos
+  const leftArm = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.04 * scale, 0.04 * scale, 0.5 * scale, 8),
+    new THREE.MeshStandardMaterial({ color: skinTone })
+  )
+  leftArm.position.set(-0.25 * scale, 0.6 * scale, 0)
+  dancerGroup.add(leftArm)
+  
+  const rightArm = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.04 * scale, 0.04 * scale, 0.5 * scale, 8),
+    new THREE.MeshStandardMaterial({ color: skinTone })
+  )
+  rightArm.position.set(0.25 * scale, 0.6 * scale, 0)
+  dancerGroup.add(rightArm)
+  
+  // Piernas
+  const leftLeg = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06 * scale, 0.06 * scale, 0.7 * scale, 8),
+    new THREE.MeshStandardMaterial({ color: 0x2c2c2c })
+  )
+  leftLeg.position.set(-0.1 * scale, 0, 0)
+  leftLeg.castShadow = true
+  dancerGroup.add(leftLeg)
+  
+  const rightLeg = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06 * scale, 0.06 * scale, 0.7 * scale, 8),
+    new THREE.MeshStandardMaterial({ color: 0x2c2c2c })
+  )
+  rightLeg.position.set(0.1 * scale, 0, 0)
+  rightLeg.castShadow = true
+  dancerGroup.add(rightLeg)
+  
+  dancerGroup.scale.set(scale, scale, scale)
+  dancerGroup.userData = {
+    age,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    body,
+    head,
+    phase: Math.random() * Math.PI * 2, // Fase aleatoria para variación
+    speed: 0.5 + Math.random() * 0.5, // Velocidad de baile variada
+    moveAngle: Math.random() * Math.PI * 2, // Ángulo de movimiento
+    moveSpeed: 0.02 + Math.random() * 0.03, // Velocidad de movimiento
+    baseRadius: 3 + Math.random() * (danceFloorSize / 2 - 3) // Radio base
+  }
+  
+  return dancerGroup
+}
+
+// Crear 30 bailarines diversos
+const dancers = []
+const dancerCount = 30
+const skinTones = [0xffdbac, 0xf4c2a1, 0xd4a574, 0x8d5524, 0x654321]
+const clothingColors = [0x4a90e2, 0xe24a4a, 0x4ae24a, 0xe2e24a, 0xe24ae2, 0x4ae2e2]
+const ages = ['child', 'adult', 'elder']
+
+for (let i = 0; i < dancerCount; i++) {
+  const age = ages[Math.floor(Math.random() * ages.length)]
+  const skinTone = skinTones[Math.floor(Math.random() * skinTones.length)]
+  const clothingColor = clothingColors[Math.floor(Math.random() * clothingColors.length)]
+  
+  const dancer = createDancer(age, skinTone, clothingColor)
+  
+  // Posicionar inicialmente en círculo alrededor de la pista
+  const angle = (i / dancerCount) * Math.PI * 2
+  dancer.position.set(
+    Math.cos(angle) * dancer.userData.baseRadius,
+    0,
+    Math.sin(angle) * dancer.userData.baseRadius
+  )
+  
+  dancers.push(dancer)
+  scene.add(dancer)
+}
+
+// Crear jugador
+const player = createPlayer()
+player.position.set(0, 0, 0)
+scene.add(player)
+
+// Inicializar HUD
+updateHUD()
+
+// Controles del jugador
+const playerVelocity = new THREE.Vector3()
+const playerSpeed = 0.15
+const keys = {}
+
+window.addEventListener('keydown', (e) => {
+  keys[e.key.toLowerCase()] = true
+})
+
+window.addEventListener('keyup', (e) => {
+  keys[e.key.toLowerCase()] = false
+})
+
+// Actualizar movimiento del jugador
+const updatePlayerMovement = (delta) => {
+  playerVelocity.set(0, 0, 0)
+  
+  if (keys['w'] || keys['arrowup']) playerVelocity.z -= 1
+  if (keys['s'] || keys['arrowdown']) playerVelocity.z += 1
+  if (keys['a'] || keys['arrowleft']) playerVelocity.x -= 1
+  if (keys['d'] || keys['arrowright']) playerVelocity.x += 1
+  
+  playerVelocity.normalize().multiplyScalar(playerSpeed)
+  
+  // Limitar movimiento dentro de la pista
+  const newX = player.position.x + playerVelocity.x
+  const newZ = player.position.z + playerVelocity.z
+  const distanceFromCenter = Math.sqrt(newX * newX + newZ * newZ)
+  
+  if (distanceFromCenter < danceFloorSize / 2 - 0.5) {
+    player.position.x = newX
+    player.position.z = newZ
+  }
+}
+
+// Animación del baile del payaso del rodeo
+const animateRodeoClownDance = (dancer, time, delta, isPlayer = false) => {
+  const { leftArm, rightArm, leftLeg, rightLeg, body, phase, speed, moveAngle, moveSpeed, baseRadius } = dancer.userData
+  
+  // Ritmo del baile (más rápido para el payaso del rodeo)
+  const danceTime = time * speed * 2 + phase
+  
+  // Movimiento de brazos (como payaso del rodeo - movimientos amplios)
+  if (leftArm && rightArm) {
+    leftArm.rotation.x = Math.sin(danceTime) * 0.8
+    leftArm.rotation.z = Math.sin(danceTime * 1.2) * 0.5
+    rightArm.rotation.x = -Math.sin(danceTime) * 0.8
+    rightArm.rotation.z = -Math.sin(danceTime * 1.2) * 0.5
+  }
+  
+  // Movimiento de piernas (pasos de baile)
+  if (leftLeg && rightLeg) {
+    leftLeg.rotation.x = Math.sin(danceTime) * 0.3
+    rightLeg.rotation.x = -Math.sin(danceTime) * 0.3
+    
+    // Levantamiento alternado de piernas
+    leftLeg.position.y = Math.max(0, Math.sin(danceTime) * 0.1)
+    rightLeg.position.y = Math.max(0, -Math.sin(danceTime) * 0.1)
+  }
+  
+  // Movimiento del cuerpo (balanceo)
+  if (body) {
+    body.rotation.z = Math.sin(danceTime * 0.8) * 0.1
+    body.rotation.x = Math.sin(danceTime * 0.6) * 0.05
+  }
+  
+  // Salto ocasional (característico del payaso del rodeo)
+  if (Math.sin(danceTime * 0.5) > 0.8) {
+    dancer.position.y = Math.sin(danceTime * 2) * 0.1
+  } else {
+    dancer.position.y = 0
+  }
+  
+  // Movimiento circular alrededor de la pista (solo para NPCs)
+  if (!isPlayer) {
+    // Cambiar dirección ocasionalmente
+    if (Math.random() < 0.001) {
+      dancer.userData.moveAngle += Math.PI / 2 + (Math.random() - 0.5) * Math.PI / 4
+    }
+    
+    // Actualizar ángulo de movimiento
+    dancer.userData.moveAngle += moveSpeed * delta * 60 // Normalizado a 60fps
+    
+    // Mover en círculo con variación de radio
+    const radius = baseRadius + Math.sin(time * 0.5 + phase) * 1.5
+    const maxRadius = danceFloorSize / 2 - 0.8
+    const clampedRadius = Math.min(radius, maxRadius)
+    
+    dancer.position.x = Math.cos(dancer.userData.moveAngle) * clampedRadius
+    dancer.position.z = Math.sin(dancer.userData.moveAngle) * clampedRadius
+    
+    // Rotar hacia la dirección del movimiento
+    dancer.rotation.y = dancer.userData.moveAngle + Math.PI / 2
+  }
+}
+
+// Detección de colisiones (pisadas)
+const checkCollisions = () => {
+  const playerRadius = 0.5
+  const dancerRadius = 0.4
+  
+  dancers.forEach((dancer) => {
+    const distance = player.position.distanceTo(dancer.position)
+    
+    if (distance < playerRadius + dancerRadius) {
+      // Colisión detectada - perder vida
+      if (!dancer.userData.hitCooldown || dancer.userData.hitCooldown < Date.now()) {
+        gameState.lives--
+        dancer.userData.hitCooldown = Date.now() + 1000 // Cooldown de 1 segundo
+        updateHUD()
+        
+        if (gameState.lives <= 0) {
+          gameState.gameOver = true
+          document.querySelector('[data-status]').textContent = '¡Game Over! Presiona F5 para reiniciar'
+        }
+      }
+    }
+  })
+}
+
+// Sistema de ritmo
+const updateRhythm = (time) => {
+  if (gameState.gameOver) return
+  
+  // Calcular qué tan sincronizado está el jugador con los demás
+  let syncCount = 0
+  const playerPhase = time * 2 % (Math.PI * 2)
+  
+  dancers.forEach((dancer) => {
+    const dancerPhase = (time * dancer.userData.speed * 2 + dancer.userData.phase) % (Math.PI * 2)
+    const phaseDiff = Math.abs(playerPhase - dancerPhase)
+    const normalizedDiff = Math.min(phaseDiff, Math.PI * 2 - phaseDiff) / Math.PI
+    
+    if (normalizedDiff < 0.3) { // Dentro del 30% de diferencia de fase
+      syncCount++
+    }
+  })
+  
+  gameState.rhythm = (syncCount / dancers.length) * 100
+  
+  // Aumentar puntuación si está sincronizado
+  if (gameState.rhythm > 50) {
+    gameState.score += 0.1
+  }
+  
+  updateHUD()
+}
+
 // Animación de los músicos (movimiento sutil)
 const clock = new THREE.Clock()
 
@@ -587,7 +969,27 @@ const animateLights = (delta) => {
 
 const animate = () => {
   const delta = clock.getDelta()
+  const time = clock.getElapsedTime()
   requestAnimationFrame(animate)
+  
+  if (!gameState.gameOver) {
+    // Actualizar movimiento del jugador
+    updatePlayerMovement(delta)
+    
+    // Animar baile del jugador
+    animateRodeoClownDance(player, time, delta, true)
+    
+    // Animar todos los bailarines
+    dancers.forEach((dancer) => {
+      animateRodeoClownDance(dancer, time, delta, false)
+    })
+    
+    // Verificar colisiones
+    checkCollisions()
+    
+    // Actualizar ritmo
+    updateRhythm(time)
+  }
   
   animateMusicians(delta)
   animateLights(delta)
