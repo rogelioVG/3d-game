@@ -407,57 +407,73 @@ const createFarmer = () => {
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xffd8c2 })
   const hatMat = new THREE.MeshStandardMaterial({ color: 0xc27c2c })
 
+  // Piernas más visibles
   const legGeometry = new THREE.BoxGeometry(0.5, 1.2, 0.5)
   const leftLeg = new THREE.Mesh(legGeometry, pantsMat)
   leftLeg.position.set(-0.3, 0.6, 0)
+  leftLeg.castShadow = true
   farmer.add(leftLeg)
   const rightLeg = leftLeg.clone()
   rightLeg.position.x = 0.3
   farmer.add(rightLeg)
 
+  // Botas
   const bootGeometry = new THREE.BoxGeometry(0.55, 0.4, 0.8)
   const leftBoot = new THREE.Mesh(bootGeometry, bootMat)
   leftBoot.position.set(-0.3, 0.2, 0.15)
+  leftBoot.castShadow = true
   farmer.add(leftBoot)
   const rightBoot = leftBoot.clone()
   rightBoot.position.x = 0.3
   farmer.add(rightBoot)
 
+  // Torso más grande y visible
   const torso = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 0.8), shirtMat)
   torso.position.set(0, 1.9, 0)
+  torso.castShadow = true
   farmer.add(torso)
 
+  // Tirantes
   const strap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.6, 0.15), pantsMat)
   strap.position.set(-0.45, 2.1, 0.45)
   strap.rotation.z = 0.2
+  strap.castShadow = true
   farmer.add(strap)
   const strapOpp = strap.clone()
   strapOpp.position.x = 0.45
   strapOpp.rotation.z = -0.2
   farmer.add(strapOpp)
 
+  // Brazos
   const armGeometry = new THREE.CylinderGeometry(0.25, 0.25, 1.4, 8)
   const leftArm = new THREE.Mesh(armGeometry, shirtMat)
   leftArm.position.set(-0.95, 2.1, 0)
   leftArm.rotation.z = Math.PI / 2.4
+  leftArm.castShadow = true
   farmer.add(leftArm)
   const rightArm = leftArm.clone()
   rightArm.position.x = 0.95
   rightArm.rotation.z = -Math.PI / 2.4
   farmer.add(rightArm)
 
+  // Cabeza más visible
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.8), skinMat)
   head.position.set(0, 2.9, 0)
+  head.castShadow = true
   farmer.add(head)
 
+  // Sombrero más destacado
   const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.12, 16), hatMat)
   hatBrim.position.set(0, 3.3, 0)
+  hatBrim.castShadow = true
   farmer.add(hatBrim)
 
   const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.6, 16), hatMat)
   hatTop.position.set(0, 3.6, 0)
+  hatTop.castShadow = true
   farmer.add(hatTop)
 
+  // Asegurar que todas las partes proyecten sombras
   farmer.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = true
@@ -482,14 +498,14 @@ const currentLookOffset = new THREE.Vector3()
 
 const movementProfiles = {
   foot: {
-    baseSpeed: 5,
-    boostSpeed: 8,
-    turnSpeed: 3.2,
+    baseSpeed: 6,
+    boostSpeed: 10,
+    turnSpeed: 3.5,
     backwardFactor: 0.6,
     limit: 32,
-    cameraOffset: new THREE.Vector3(0, 4.5, 8),
-    lookOffset: new THREE.Vector3(0, 2, 0),
-    cameraSmooth: 0.0015,
+    cameraOffset: new THREE.Vector3(0, 5, 9),
+    lookOffset: new THREE.Vector3(0, 2.5, 0),
+    cameraSmooth: 0.002,
     status:
       'Camina por la granja con WASD o las flechas. Haz clic en un caballo o vaca para montarlos.',
     tip: 'Haz clic en un caballo o una vaca para montarlos. Espacio para correr, Esc para desmontar.'
@@ -525,7 +541,7 @@ const movementProfiles = {
 const mountables = []
 
 const player = createFarmer()
-player.position.set(-2, 0, 10)
+player.position.set(0, 0, 0)
 scene.add(player)
 
 let isMounted = false

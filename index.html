@@ -1,50 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Granja 3D</title>
-    <style>
-        body {
-            margin: 0;
-            overflow: hidden;
-            font-family: Arial, sans-serif;
-        }
-
-        canvas {
-            display: block;
-        }
-
-        #instructions {
-            position: absolute;
-            top: 20px;
-            left: 20px;
-            color: white;
-            background-color: rgba(0, 0, 0, 0.7);
-            padding: 15px;
-            border-radius: 5px;
-            font-size: 14px;
-        }
-
-        #instructions h3 {
-            margin-top: 0;
-        }
-
-        #instructions ul {
-            margin-bottom: 0;
-            padding-left: 20px;
-        }
-    </style>
 </head>
 <body>
-    <div id="instructions">
-        <h3>Explora la granja</h3>
-        <ul>
-            <li>Arrastra el mouse para girar la cámara</li>
-            <li>Rueda del mouse para acercar o alejar</li>
-            <li>Haz doble clic para centrar la vista</li>
-        </ul>
-    </div>
-    <script type="module" src="/main.js"></script>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
 </body>
 </html>
