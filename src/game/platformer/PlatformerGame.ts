@@ -10,11 +10,14 @@ import type { Engine } from '../../engine/Engine';
 import type { Game } from '../../engine/Types';
 import { Player } from './Player';
 import { Platform } from './Platform';
+import { Dancer } from './Dancer';
 
 export class PlatformerGame implements Game {
   private engine: Engine;
   private player: Player;
   private platforms: Platform[] = [];
+  private dancers: Dancer[] = [];
+  private globalTime: number = 0;
 
   constructor(engine: Engine) {
     this.engine = engine;
@@ -28,10 +31,40 @@ export class PlatformerGame implements Game {
     // Create platforms
     this.createPlatforms();
 
-    // Create player
+    // Create player (center dancer)
     this.player = new Player(engine);
 
+    // Create dancers around the center
+    this.createDancers();
+
     console.log('[PlatformerGame] Initialized');
+  }
+
+  private createDancers(): void {
+    const dancerPositions = [
+      new THREE.Vector3(5, 2, 0),
+      new THREE.Vector3(-5, 2, 0),
+      new THREE.Vector3(0, 2, 5),
+      new THREE.Vector3(0, 2, -5),
+      new THREE.Vector3(7, 2, 7),
+      new THREE.Vector3(-7, 2, 7),
+      new THREE.Vector3(7, 2, -7),
+      new THREE.Vector3(-7, 2, -7),
+    ];
+
+    const colors = [
+      0x4ecdc4, 0x45b7d1, 0x96ceb4, 0xffeaa7,
+      0xdda15e, 0xbc6c25, 0x6c5ce7, 0xa29bfe,
+    ];
+
+    for (let i = 0; i < dancerPositions.length; i++) {
+      const dancer = new Dancer(
+        this.engine,
+        dancerPositions[i],
+        colors[i % colors.length]
+      );
+      this.dancers.push(dancer);
+    }
   }
 
   private createGround(): void {
@@ -92,8 +125,16 @@ export class PlatformerGame implements Game {
   }
 
   update(deltaTime: number): void {
+    // Update global time for synchronized dancing
+    this.globalTime += deltaTime;
+
+    // Update all dancers (they all dance the same way)
+    for (const dancer of this.dancers) {
+      dancer.update(deltaTime, this.globalTime);
+    }
+
     // Update player (handles input and movement)
-    this.player.update(deltaTime, this.platforms);
+    this.player.update(deltaTime, this.platforms, this.globalTime);
   }
 
   onResize(width: number, height: number): void {
@@ -104,6 +145,9 @@ export class PlatformerGame implements Game {
     this.player.dispose();
     for (const platform of this.platforms) {
       platform.dispose();
+    }
+    for (const dancer of this.dancers) {
+      dancer.dispose();
     }
     console.log('[PlatformerGame] Disposed');
   }

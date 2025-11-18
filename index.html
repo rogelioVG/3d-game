@@ -32,11 +32,38 @@
 
         #instructions h3 {
             margin-top: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
 
         #instructions ul {
             margin-bottom: 0;
             padding-left: 20px;
+        }
+
+        #close-instructions {
+            background: transparent;
+            border: none;
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 0;
+            margin-left: 10px;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+        }
+
+        #close-instructions:hover {
+            color: #ff6b6b;
+        }
+
+        #instructions.hidden {
+            display: none;
         }
 
         /* Hide instructions on mobile portrait */
@@ -50,7 +77,10 @@
 <body>
     <canvas id="game-canvas"></canvas>
     <div id="instructions">
-        <h3>Controls</h3>
+        <h3>
+            <span>Controls</span>
+            <button id="close-instructions" title="Cerrar">×</button>
+        </h3>
         <ul>
             <li>W/A/S/D - Move</li>
             <li>SPACE - Jump</li>
@@ -58,6 +88,11 @@
             <li>Click to lock pointer</li>
         </ul>
     </div>
+    <script>
+        document.getElementById('close-instructions').addEventListener('click', function() {
+            document.getElementById('instructions').classList.add('hidden');
+        });
+    </script>
     <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

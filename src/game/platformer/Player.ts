@@ -54,15 +54,15 @@ export class Player {
     console.log('[Player] Created');
   }
 
-  update(deltaTime: number, platforms: Platform[]): void {
-    this.handleInput();
+  update(deltaTime: number, platforms: Platform[], globalTime: number = 0): void {
+    this.handleInput(globalTime);
     this.applyPhysics();
     this.checkCollisions(platforms);
     this.updateMesh();
     this.updateCamera();
   }
 
-  private handleInput(): void {
+  private handleInput(globalTime: number = 0): void {
     const input = this.engine.input;
     const mobileInput = this.engine.mobileInput;
     const isMobile = mobileInput.isMobileControlsActive();
@@ -77,10 +77,28 @@ export class Player {
       moveDirection.z = joystick.y;
     } else {
       // Keyboard input
-      if (input.isKeyPressed('KeyW')) moveDirection.z += 1;
-      if (input.isKeyPressed('KeyS')) moveDirection.z -= 1;
-      if (input.isKeyPressed('KeyA')) moveDirection.x -= 1;
-      if (input.isKeyPressed('KeyD')) moveDirection.x += 1;
+      const wPressed = input.isKeyPressed('KeyW');
+      const sPressed = input.isKeyPressed('KeyS');
+      const aPressed = input.isKeyPressed('KeyA');
+      const dPressed = input.isKeyPressed('KeyD');
+
+      // Check if all four keys are pressed simultaneously (cross pattern)
+      const allKeysPressed = wPressed && sPressed && aPressed && dPressed;
+
+      if (allKeysPressed) {
+        // Cross pattern: follow the dancers' circular movement pattern
+        // This creates a synchronized dance movement
+        const danceSpeed = 2; // Same as dancers
+        const angle = globalTime * danceSpeed;
+        moveDirection.x = Math.cos(angle);
+        moveDirection.z = Math.sin(angle);
+      } else {
+        // Normal movement
+        if (wPressed) moveDirection.z += 1;
+        if (sPressed) moveDirection.z -= 1;
+        if (aPressed) moveDirection.x -= 1;
+        if (dPressed) moveDirection.x += 1;
+      }
     }
 
     // Apply movement
