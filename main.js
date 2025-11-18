@@ -174,6 +174,25 @@ weapon.position.set(0.6, 0.3, 0);
 weaponGroup.add(weapon);
 player.add(weaponGroup);
 
+// Ground marker to show where shots will land
+const markerGeometry = new THREE.RingGeometry(0.3, 0.5, 16);
+const markerMaterial = new THREE.MeshStandardMaterial({
+    color: PLAYER_COLOR,
+    emissive: PLAYER_COLOR,
+    emissiveIntensity: 0.6,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.7
+});
+const groundMarker = new THREE.Mesh(markerGeometry, markerMaterial);
+groundMarker.rotation.x = -Math.PI / 2;
+groundMarker.position.y = 0.1;
+groundMarker.visible = false;
+scene.add(groundMarker);
+
+// Raycaster for finding landing point
+const aimRaycaster = new THREE.Raycaster();
+
 // Shooting
 let shootCooldown = 0;
 const shootRate = 5; // shots per second
@@ -420,6 +439,10 @@ renderer.domElement.addEventListener('mouseup', (e) => {
 
 document.addEventListener('pointerlockchange', () => {
     gameState.pointerLocked = document.pointerLockElement === renderer.domElement;
+    const crosshair = document.getElementById('crosshair');
+    if (crosshair) {
+        crosshair.style.display = (gameState.gameStarted && gameState.pointerLocked) ? 'block' : 'none';
+    }
 });
 
 document.addEventListener('mousemove', (e) => {
@@ -466,6 +489,26 @@ function updateCamera() {
 
     camera.position.copy(gameState.player.position).add(cameraOffset);
     camera.lookAt(gameState.player.position);
+    
+    // Update ground marker position
+    if (gameState.gameStarted && gameState.pointerLocked) {
+        const direction = new THREE.Vector3();
+        camera.getWorldDirection(direction);
+        aimRaycaster.set(camera.position, direction);
+        
+        // Check intersection with ground and platforms
+        const intersects = aimRaycaster.intersectObjects([ground, ...platforms.map(p => p.mesh)]);
+        
+        if (intersects.length > 0) {
+            const hitPoint = intersects[0].point;
+            groundMarker.position.set(hitPoint.x, 0.1, hitPoint.z);
+            groundMarker.visible = true;
+        } else {
+            groundMarker.visible = false;
+        }
+    } else {
+        groundMarker.visible = false;
+    }
 }
 
 // Update projectiles
@@ -545,6 +588,10 @@ document.getElementById('startButton').addEventListener('click', () => {
     gameState.gameStarted = true;
     spawnEnemies(5);
     renderer.domElement.requestPointerLock();
+    const crosshair = document.getElementById('crosshair');
+    if (crosshair) {
+        crosshair.style.display = 'block';
+    }
 });
 
 // Game loop
