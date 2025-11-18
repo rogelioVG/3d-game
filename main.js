@@ -70,7 +70,7 @@ ground.position.y = 0;
 ground.receiveShadow = true;
 scene.add(ground);
 
-// Platforms system
+// Platforms system - Procedurally generates platforms as player explores infinite floor
 const platforms = [];
 const generatedChunks = new Set(); // Track which chunks have been generated
 const CHUNK_SIZE = 20; // Size of each chunk
@@ -150,7 +150,7 @@ function updateProceduralGeneration() {
     const playerX = gameState.player.position.x;
     const playerZ = gameState.player.position.z;
     
-    // Generate chunks around player
+    // Generate chunks around player as they explore the infinite floor
     const playerChunkX = Math.floor(playerX / CHUNK_SIZE);
     const playerChunkZ = Math.floor(playerZ / CHUNK_SIZE);
     
@@ -162,15 +162,26 @@ function updateProceduralGeneration() {
         }
     }
     
-    // Clean up platforms that are too far away
+    // Clean up platforms that are too far away (but protect the ground)
     const cleanupDistanceSq = CLEANUP_DISTANCE * CLEANUP_DISTANCE;
     for (let i = platforms.length - 1; i >= 0; i--) {
         const platform = platforms[i];
+        
+        // Skip ground platform - it should never be removed (it's the infinite floor)
+        if (platform.mesh === ground) continue;
+        
         const dx = platform.mesh.position.x - playerX;
         const dz = platform.mesh.position.z - playerZ;
         const distanceSq = dx * dx + dz * dz;
         
         if (distanceSq > cleanupDistanceSq) {
+            // Remove chunk from generated set so it can be regenerated if player returns
+            const chunkX = Math.floor(platform.mesh.position.x / CHUNK_SIZE);
+            const chunkZ = Math.floor(platform.mesh.position.z / CHUNK_SIZE);
+            const chunkKey = hash(chunkX * CHUNK_SIZE, chunkZ * CHUNK_SIZE);
+            generatedChunks.delete(chunkKey);
+            
+            // Clean up mesh resources
             scene.remove(platform.mesh);
             platform.mesh.geometry.dispose();
             platform.mesh.material.dispose();
