@@ -1,51 +1,120 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Platformer Game</title>
-    <style>
-        body {
-            margin: 0;
-            overflow: hidden;
-            font-family: Arial, sans-serif;
-        }
-
-        canvas {
-            display: block;
-        }
-
-        #instructions {
-            position: absolute;
-            top: 20px;
-            left: 20px;
-            color: white;
-            background-color: rgba(0, 0, 0, 0.7);
-            padding: 15px;
-            border-radius: 5px;
-            font-size: 14px;
-        }
-
-        #instructions h3 {
-            margin-top: 0;
-        }
-
-        #instructions ul {
-            margin-bottom: 0;
-            padding-left: 20px;
-        }
-    </style>
+    <title>Carl's Jr - Juego de Cocina</title>
+    <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-    <div id="instructions">
-        <h3>Controls</h3>
-        <ul>
-            <li>W/A/S/D - Move</li>
-            <li>SPACE - Jump</li>
-            <li>Mouse - Look around</li>
-            <li>Click to lock pointer</li>
-        </ul>
+    <div id="game-container">
+        <!-- Header con puntuación y tiempo -->
+        <header class="game-header">
+            <div class="logo">🍔 Carl's Jr</div>
+            <div class="score-board">
+                <div class="score">Puntos: <span id="score">0</span></div>
+                <div class="timer">Tiempo: <span id="timer">00:00</span></div>
+            </div>
+        </header>
+
+        <!-- Área principal del juego -->
+        <main class="game-main">
+            <!-- Área de cocina -->
+            <section class="kitchen-area">
+                <h2>🧑‍🍳 Cocina</h2>
+                <div class="ingredients-panel">
+                    <h3>Ingredientes Disponibles</h3>
+                    <div class="ingredients-grid">
+                        <button class="ingredient-btn" data-ingredient="pan-inferior">🥖 Pan Inferior</button>
+                        <button class="ingredient-btn" data-ingredient="carne">🥩 Carne</button>
+                        <button class="ingredient-btn" data-ingredient="queso">🧀 Queso</button>
+                        <button class="ingredient-btn" data-ingredient="lechuga">🥬 Lechuga</button>
+                        <button class="ingredient-btn" data-ingredient="tomate">🍅 Tomate</button>
+                        <button class="ingredient-btn" data-ingredient="cebolla">🧅 Cebolla</button>
+                        <button class="ingredient-btn" data-ingredient="pan-superior">🍞 Pan Superior</button>
+                    </div>
+                </div>
+                
+                <div class="preparation-area">
+                    <h3>Hamburguesa en Preparación</h3>
+                    <div id="burger-preview" class="burger-preview">
+                        <p class="empty-message">Comienza a agregar ingredientes...</p>
+                    </div>
+                    <div class="preparation-actions">
+                        <button id="clear-burger" class="action-btn clear-btn">🗑️ Limpiar</button>
+                        <button id="cook-burger" class="action-btn cook-btn">🔥 Cocinar</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Área de comandas -->
+            <section class="orders-area">
+                <h2>📋 Comandas</h2>
+                <div id="orders-list" class="orders-list">
+                    <p class="empty-message">Esperando comandas...</p>
+                </div>
+            </section>
+
+            <!-- Área de mesas -->
+            <section class="tables-area">
+                <h2>🪑 Mesas</h2>
+                <div class="tables-grid">
+                    <div class="table" data-table="1">
+                        <div class="table-number">Mesa 1</div>
+                        <div class="table-status" data-status="1">Libre</div>
+                    </div>
+                    <div class="table" data-table="2">
+                        <div class="table-number">Mesa 2</div>
+                        <div class="table-status" data-status="2">Libre</div>
+                    </div>
+                    <div class="table" data-table="3">
+                        <div class="table-number">Mesa 3</div>
+                        <div class="table-status" data-status="3">Libre</div>
+                    </div>
+                    <div class="table" data-table="4">
+                        <div class="table-number">Mesa 4</div>
+                        <div class="table-status" data-status="4">Libre</div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Inventario de hamburguesas cocinadas -->
+        <aside class="inventory-area">
+            <h2>📦 Inventario</h2>
+            <div id="inventory-list" class="inventory-list">
+                <p class="empty-message">No hay hamburguesas listas</p>
+            </div>
+        </aside>
     </div>
-    <script type="module" src="/main.js"></script>
+
+    <!-- Modal de inicio -->
+    <div id="start-modal" class="modal">
+        <div class="modal-content">
+            <h1>🍔 Carl's Jr - Juego de Cocina</h1>
+            <p>¡Bienvenido! Eres un trabajador de Carl's Jr.</p>
+            <h3>Instrucciones:</h3>
+            <ul>
+                <li>Las comandas aparecerán automáticamente</li>
+                <li>Prepara las hamburguesas agregando los ingredientes en orden</li>
+                <li>Cocina la hamburguesa cuando esté lista</li>
+                <li>Entrega la hamburguesa a la mesa correcta</li>
+                <li>¡Gana puntos por entregas rápidas y correctas!</li>
+            </ul>
+            <button id="start-btn" class="start-btn">Comenzar Juego</button>
+        </div>
+    </div>
+
+    <!-- Modal de fin de juego -->
+    <div id="game-over-modal" class="modal hidden">
+        <div class="modal-content">
+            <h1>🎮 Fin del Juego</h1>
+            <p>Puntuación Final: <span id="final-score">0</span></p>
+            <p>Hamburguesas entregadas: <span id="final-delivered">0</span></p>
+            <button id="restart-btn" class="start-btn">Jugar de Nuevo</button>
+        </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -1,478 +1,459 @@
-import './style.css'
-import * as THREE from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+// Estado del juego
+const gameState = {
+    score: 0,
+    timeElapsed: 0,
+    isPlaying: false,
+    currentBurger: [],
+    cookedBurgers: [],
+    orders: [],
+    tables: {
+        1: null,
+        2: null,
+        3: null,
+        4: null
+    },
+    orderIdCounter: 1
+};
 
-const app = document.querySelector('#app')
+// Ingredientes disponibles
+const ingredients = {
+    'pan-inferior': { name: 'Pan Inferior', emoji: '🥖', order: 1 },
+    'carne': { name: 'Carne', emoji: '🥩', order: 2 },
+    'queso': { name: 'Queso', emoji: '🧀', order: 3 },
+    'lechuga': { name: 'Lechuga', emoji: '🥬', order: 4 },
+    'tomate': { name: 'Tomate', emoji: '🍅', order: 5 },
+    'cebolla': { name: 'Cebolla', emoji: '🧅', order: 6 },
+    'pan-superior': { name: 'Pan Superior', emoji: '🍞', order: 7 }
+};
 
-app.innerHTML = `
-  <canvas id="farm-canvas"></canvas>
-  <section class="hud">
-    <div class="hud__header">
-      <h1>Granjita interactiva</h1>
-      <p class="status" data-status>Haz clic en el caballo para montarlo.</p>
-    </div>
-    <p data-tip>Usa el mouse para explorar. Presiona <kbd>Esc</kbd> para bajar del caballo.</p>
-    <ul class="actions">
-      <li><strong>W / ↑</strong> Avanza</li>
-      <li><strong>S / ↓</strong> Retrocede suave</li>
-      <li><strong>A / ←</strong> Gira a la izquierda</li>
-      <li><strong>D / →</strong> Gira a la derecha</li>
-      <li><strong>Espacio</strong> Galope más rápido</li>
-    </ul>
-  </section>
-`
+// Recetas predefinidas
+const recipes = [
+    { name: 'Hamburguesa Clásica', ingredients: ['pan-inferior', 'carne', 'queso', 'lechuga', 'tomate', 'pan-superior'] },
+    { name: 'Hamburguesa Simple', ingredients: ['pan-inferior', 'carne', 'queso', 'pan-superior'] },
+    { name: 'Hamburguesa Completa', ingredients: ['pan-inferior', 'carne', 'queso', 'lechuga', 'tomate', 'cebolla', 'pan-superior'] },
+    { name: 'Hamburguesa Vegetal', ingredients: ['pan-inferior', 'lechuga', 'tomate', 'cebolla', 'pan-superior'] },
+    { name: 'Hamburguesa Doble', ingredients: ['pan-inferior', 'carne', 'queso', 'carne', 'queso', 'pan-superior'] }
+];
 
-const canvas = document.getElementById('farm-canvas')
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-renderer.shadowMap.enabled = true
-renderer.shadowMap.type = THREE.PCFSoftShadowMap
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-renderer.setSize(window.innerWidth, window.innerHeight)
+// Referencias DOM
+const elements = {
+    score: document.getElementById('score'),
+    timer: document.getElementById('timer'),
+    burgerPreview: document.getElementById('burger-preview'),
+    ordersList: document.getElementById('orders-list'),
+    inventoryList: document.getElementById('inventory-list'),
+    startModal: document.getElementById('start-modal'),
+    gameOverModal: document.getElementById('game-over-modal'),
+    finalScore: document.getElementById('final-score'),
+    finalDelivered: document.getElementById('final-delivered'),
+    startBtn: document.getElementById('start-btn'),
+    restartBtn: document.getElementById('restart-btn'),
+    clearBtn: document.getElementById('clear-burger'),
+    cookBtn: document.getElementById('cook-burger')
+};
 
-const scene = new THREE.Scene()
-scene.background = new THREE.Color(0x87ceeb)
-scene.fog = new THREE.Fog(0x87ceeb, 45, 160)
+// Inicialización
+function init() {
+    // Botones de ingredientes
+    document.querySelectorAll('.ingredient-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const ingredient = btn.dataset.ingredient;
+            addIngredient(ingredient);
+        });
+    });
 
-const camera = new THREE.PerspectiveCamera(
-  60,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  400
-)
-camera.position.set(25, 18, 25)
+    // Botones de acción
+    elements.clearBtn.addEventListener('click', clearBurger);
+    elements.cookBtn.addEventListener('click', cookBurger);
+    elements.startBtn.addEventListener('click', startGame);
+    elements.restartBtn.addEventListener('click', restartGame);
 
-const controls = new OrbitControls(camera, renderer.domElement)
-controls.target.set(0, 2, 0)
-controls.enableDamping = true
-controls.maxPolarAngle = Math.PI / 2.1
+    // Click en mesas para entregar
+    document.querySelectorAll('.table').forEach(table => {
+        table.addEventListener('click', () => {
+            const tableNum = parseInt(table.dataset.table);
+            deliverToTable(tableNum);
+        });
+    });
 
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x2f7a0b, 0.85)
-scene.add(hemiLight)
-
-const sun = new THREE.DirectionalLight(0xfff4c1, 1.1)
-sun.position.set(35, 50, 20)
-sun.castShadow = true
-sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.camera.left = -60
-sun.shadow.camera.right = 60
-sun.shadow.camera.top = 60
-sun.shadow.camera.bottom = -60
-scene.add(sun)
-
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({ color: 0x6ab04c })
-)
-ground.rotation.x = -Math.PI / 2
-ground.receiveShadow = true
-scene.add(ground)
-
-const dirtPath = new THREE.Mesh(
-  new THREE.BoxGeometry(60, 0.2, 6),
-  new THREE.MeshStandardMaterial({ color: 0xc49b63 })
-)
-dirtPath.position.set(0, 0.05, 0)
-dirtPath.receiveShadow = true
-scene.add(dirtPath)
-
-const addField = (x, z, color) => {
-  const field = new THREE.Mesh(
-    new THREE.BoxGeometry(10, 0.4, 16),
-    new THREE.MeshStandardMaterial({ color })
-  )
-  field.position.set(x, 0.2, z)
-  field.receiveShadow = true
-  scene.add(field)
+    // Click en hamburguesas del inventario
+    elements.inventoryList.addEventListener('click', (e) => {
+        if (e.target.classList.contains('inventory-item')) {
+            const burgerId = e.target.dataset.burgerId;
+            selectBurger(burgerId);
+        }
+    });
 }
 
-addField(-18, -18, 0xa66a2c)
-addField(-5, -18, 0xc97c38)
-addField(8, -18, 0xa66a2c)
+// Agregar ingrediente a la hamburguesa
+function addIngredient(ingredientId) {
+    if (!gameState.isPlaying) return;
+    
+    const ingredient = ingredients[ingredientId];
+    if (!ingredient) return;
 
-const addTree = (x, z) => {
-  const tree = new THREE.Group()
-
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.6, 0.8, 4, 12),
-    new THREE.MeshStandardMaterial({ color: 0x8b5a2b })
-  )
-  trunk.position.y = 2
-  trunk.castShadow = true
-  trunk.receiveShadow = true
-
-  const leaves = new THREE.Mesh(
-    new THREE.SphereGeometry(2.3, 16, 16),
-    new THREE.MeshStandardMaterial({ color: 0x2e7d32 })
-  )
-  leaves.position.y = 4.3
-  leaves.castShadow = true
-
-  tree.add(trunk)
-  tree.add(leaves)
-  tree.position.set(x, 0, z)
-  scene.add(tree)
+    gameState.currentBurger.push(ingredientId);
+    updateBurgerPreview();
 }
 
-;[
-  [-25, 10],
-  [-30, -5],
-  [30, 5],
-  [22, -12],
-  [28, -25],
-  [-15, 25]
-].forEach(([x, z]) => addTree(x, z))
-
-const createFence = (size = 40) => {
-  const fenceGroup = new THREE.Group()
-  const postGeometry = new THREE.BoxGeometry(0.4, 2.8, 0.4)
-  const railGeometry = new THREE.BoxGeometry(size * 2, 0.25, 0.25)
-  const material = new THREE.MeshStandardMaterial({ color: 0xe1c699 })
-
-  for (let i = -size; i <= size; i += 4) {
-    const postFront = new THREE.Mesh(postGeometry, material)
-    postFront.position.set(i, 1.4, size)
-    postFront.castShadow = true
-    fenceGroup.add(postFront)
-
-    const postBack = postFront.clone()
-    postBack.position.z = -size
-    fenceGroup.add(postBack)
-
-    if (i === -size || i === size) {
-      const postLeft = postFront.clone()
-      postLeft.position.set(size, 1.4, i)
-      fenceGroup.add(postLeft)
-
-      const postRight = postFront.clone()
-      postRight.position.set(-size, 1.4, i)
-      fenceGroup.add(postRight)
+// Actualizar vista previa de la hamburguesa
+function updateBurgerPreview() {
+    if (gameState.currentBurger.length === 0) {
+        elements.burgerPreview.innerHTML = '<p class="empty-message">Comienza a agregar ingredientes...</p>';
+        return;
     }
-  }
 
-  const frontRail = new THREE.Mesh(railGeometry, material)
-  frontRail.position.set(0, 2.1, size)
-  frontRail.castShadow = true
-  fenceGroup.add(frontRail)
+    const burgerHTML = gameState.currentBurger.map(id => {
+        const ing = ingredients[id];
+        return `<div class="ingredient-item" data-ingredient="${id}">${ing.emoji} ${ing.name}</div>`;
+    }).join('');
 
-  const backRail = frontRail.clone()
-  backRail.position.z = -size
-  fenceGroup.add(backRail)
-
-  const sideRail = new THREE.Mesh(
-    new THREE.BoxGeometry(0.25, 0.25, size * 2),
-    material
-  )
-  sideRail.position.set(size, 2.1, 0)
-  sideRail.castShadow = true
-  fenceGroup.add(sideRail)
-
-  const sideRailOpp = sideRail.clone()
-  sideRailOpp.position.x = -size
-  fenceGroup.add(sideRailOpp)
-
-  scene.add(fenceGroup)
+    elements.burgerPreview.innerHTML = burgerHTML;
 }
 
-createFence(32)
-
-const createAnimal = ({ bodyColor, accentColor, scale }) => {
-  const group = new THREE.Group()
-  const matBody = new THREE.MeshStandardMaterial({ color: bodyColor })
-  const matAccent = new THREE.MeshStandardMaterial({
-    color: accentColor ?? bodyColor
-  })
-
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.8, 1, 1).scale(scale, scale, scale),
-    matBody
-  )
-  body.position.y = 0.9 * scale
-  body.castShadow = true
-  group.add(body)
-
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.8, 0.8, 0.8).scale(scale, scale, scale),
-    matBody
-  )
-  head.position.set(1.2 * scale, 1.3 * scale, 0)
-  head.castShadow = true
-  group.add(head)
-
-  const snout = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.4, 0.5).scale(scale, scale, scale),
-    matAccent
-  )
-  snout.position.set(1.55 * scale, 1.1 * scale, 0)
-  snout.castShadow = true
-  group.add(snout)
-
-  const legGeometry = new THREE.BoxGeometry(0.3, 0.8, 0.3).scale(
-    scale,
-    scale,
-    scale
-  )
-  const legMaterial = new THREE.MeshStandardMaterial({ color: 0x4a2f1b })
-  const legOffsets = [
-    [-0.6, 0, -0.3],
-    [0.6, 0, -0.3],
-    [-0.6, 0, 0.3],
-    [0.6, 0, 0.3]
-  ]
-
-  legOffsets.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, legMaterial)
-    leg.position.set(x * scale, 0.4 * scale, z * scale)
-    leg.castShadow = true
-    group.add(leg)
-  })
-
-  return group
+// Limpiar hamburguesa actual
+function clearBurger() {
+    if (!gameState.isPlaying) return;
+    gameState.currentBurger = [];
+    updateBurgerPreview();
 }
 
-const animals = [
-  { bodyColor: 0xffffff, accentColor: 0xffc0cb, scale: 1, position: [-10, -6] },
-  { bodyColor: 0xf8a5c2, accentColor: 0xffd1dc, scale: 0.9, position: [-6, -9] },
-  { bodyColor: 0xf9f7cf, accentColor: 0xf6e58d, scale: 0.6, position: [4, -5] },
-  { bodyColor: 0xc7ecee, accentColor: 0x95afc0, scale: 0.85, position: [7, -8] }
-]
-
-animals.forEach((config) => {
-  const animal = createAnimal(config)
-  animal.position.set(config.position[0], 0, config.position[1])
-  scene.add(animal)
-})
-
-const createHorse = () => {
-  const group = new THREE.Group()
-  const coat = new THREE.MeshStandardMaterial({ color: 0x8d5524 })
-  const maneMat = new THREE.MeshStandardMaterial({ color: 0x2f1b0c })
-  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x3c3b3d })
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 0.9), coat)
-  body.position.y = 1.7
-  body.castShadow = true
-  group.add(body)
-
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.2, 0.7), coat)
-  neck.position.set(1.7, 2.2, 0)
-  neck.rotation.z = -0.2
-  neck.castShadow = true
-  group.add(neck)
-
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.6), coat)
-  head.position.set(2.4, 2.5, 0)
-  head.castShadow = true
-  group.add(head)
-
-  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.5), saddleMat)
-  muzzle.position.set(2.8, 2.3, 0)
-  muzzle.castShadow = true
-  group.add(muzzle)
-
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 0.8), maneMat)
-  mane.position.set(1.1, 2.5, 0)
-  mane.castShadow = true
-  group.add(mane)
-
-  const tail = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.15, 0.4, 2, 8),
-    maneMat
-  )
-  tail.position.set(-1.5, 1.4, 0)
-  tail.rotation.x = Math.PI / 10
-  tail.castShadow = true
-  group.add(tail)
-
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 0.9), saddleMat)
-  saddle.position.set(0.2, 2.4, 0)
-  saddle.castShadow = true
-  group.add(saddle)
-
-  const stirrupGeo = new THREE.TorusGeometry(0.2, 0.05, 8, 12)
-  const stirrupMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea })
-  const stirrupL = new THREE.Mesh(stirrupGeo, stirrupMat)
-  stirrupL.rotation.x = Math.PI / 2
-  stirrupL.position.set(0.4, 1.7, 0.55)
-  group.add(stirrupL)
-  const stirrupR = stirrupL.clone()
-  stirrupR.position.z = -0.55
-  group.add(stirrupR)
-
-  const legGeometry = new THREE.BoxGeometry(0.35, 1.6, 0.35)
-  const legPositions = [
-    [1, 0.8, 0.3],
-    [-0.8, 0.8, 0.3],
-    [1, 0.8, -0.3],
-    [-0.8, 0.8, -0.3]
-  ]
-
-  legPositions.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, coat)
-    leg.position.set(x, y, z)
-    leg.castShadow = true
-    group.add(leg)
-  })
-
-  group.traverse((child) => {
-    if (child.isMesh) {
-      child.castShadow = true
-      child.receiveShadow = child.receiveShadow ?? false
+// Cocinar hamburguesa
+function cookBurger() {
+    if (!gameState.isPlaying) return;
+    if (gameState.currentBurger.length === 0) {
+        alert('¡Agrega ingredientes antes de cocinar!');
+        return;
     }
-  })
 
-  return group
+    // Validar que tenga pan inferior y superior
+    if (!gameState.currentBurger.includes('pan-inferior') || 
+        !gameState.currentBurger.includes('pan-superior')) {
+        alert('¡La hamburguesa necesita pan inferior y superior!');
+        return;
+    }
+
+    const burgerId = `burger-${Date.now()}`;
+    const burger = {
+        id: burgerId,
+        ingredients: [...gameState.currentBurger],
+        name: generateBurgerName(gameState.currentBurger)
+    };
+
+    gameState.cookedBurgers.push(burger);
+    gameState.currentBurger = [];
+    updateBurgerPreview();
+    updateInventory();
+    
+    // Efecto visual
+    elements.cookBtn.textContent = '✅ ¡Cocinada!';
+    setTimeout(() => {
+        elements.cookBtn.textContent = '🔥 Cocinar';
+    }, 1000);
 }
 
-const horse = createHorse()
-horse.position.set(-4, 0, 4)
-scene.add(horse)
-
-const statusLabel = document.querySelector('[data-status]')
-const tipLabel = document.querySelector('[data-tip]')
-
-let isMounted = false
-const pressedKeys = new Set()
-const clock = new THREE.Clock()
-const raycaster = new THREE.Raycaster()
-const pointer = new THREE.Vector2()
-const upAxis = new THREE.Vector3(0, 1, 0)
-const cameraOffset = new THREE.Vector3(0, 4, 8)
-const lookOffset = new THREE.Vector3(0, 2, 0)
-
-const updateStatusText = () => {
-  if (!statusLabel) return
-  if (isMounted) {
-    statusLabel.textContent = '¡Estás montando! Usa WASD o las flechas para cabalgar.'
-    statusLabel.classList.add('status--mounted')
-  } else {
-    statusLabel.textContent = 'Haz clic en el caballo para montarlo.'
-    statusLabel.classList.remove('status--mounted')
-  }
+// Generar nombre de hamburguesa
+function generateBurgerName(ingredients) {
+    const hasCarne = ingredients.includes('carne');
+    const hasQueso = ingredients.includes('queso');
+    const veggieCount = ['lechuga', 'tomate', 'cebolla'].filter(i => ingredients.includes(i)).length;
+    
+    if (hasCarne && hasQueso && veggieCount >= 2) {
+        return 'Hamburguesa Completa';
+    } else if (hasCarne && hasQueso) {
+        return 'Hamburguesa Clásica';
+    } else if (hasCarne) {
+        return 'Hamburguesa Simple';
+    } else if (veggieCount > 0) {
+        return 'Hamburguesa Vegetal';
+    }
+    return 'Hamburguesa Personalizada';
 }
 
-const mountHorse = () => {
-  if (isMounted) return
-  isMounted = true
-  document.body.classList.add('mounted')
-  controls.enabled = false
-  updateStatusText()
-  if (tipLabel) tipLabel.textContent = 'Mantén presionado espacio para galopar. Presiona Esc para bajar.'
+// Actualizar inventario
+function updateInventory() {
+    if (gameState.cookedBurgers.length === 0) {
+        elements.inventoryList.innerHTML = '<p class="empty-message">No hay hamburguesas listas</p>';
+        return;
+    }
+
+    const inventoryHTML = gameState.cookedBurgers.map(burger => {
+        const ingredientsHTML = burger.ingredients.map(id => ingredients[id].emoji).join('');
+        return `
+            <div class="inventory-item ${burger.selected ? 'selected' : ''}" data-burger-id="${burger.id}">
+                <div class="burger-name">${burger.name}</div>
+                <div class="burger-ingredients">${ingredientsHTML}</div>
+            </div>
+        `;
+    }).join('');
+
+    elements.inventoryList.innerHTML = inventoryHTML;
 }
 
-const dismountHorse = () => {
-  if (!isMounted) return
-  isMounted = false
-  document.body.classList.remove('mounted')
-  controls.enabled = true
-  updateStatusText()
-  if (tipLabel) {
-    tipLabel.textContent =
-      'Explora libremente con el mouse o vuelve a subirte haciendo clic en el caballo.'
-  }
+// Seleccionar hamburguesa del inventario
+let selectedBurgerId = null;
+function selectBurger(burgerId) {
+    if (!gameState.isPlaying) return;
+    
+    // Deseleccionar anterior
+    gameState.cookedBurgers.forEach(b => b.selected = false);
+    
+    // Seleccionar nueva
+    const burger = gameState.cookedBurgers.find(b => b.id === burgerId);
+    if (burger) {
+        burger.selected = true;
+        selectedBurgerId = burgerId;
+    }
+    
+    updateInventory();
 }
 
-updateStatusText()
+// Entregar a mesa
+function deliverToTable(tableNum) {
+    if (!gameState.isPlaying) return;
+    
+    const order = gameState.orders.find(o => o.table === tableNum && !o.completed);
+    if (!order) {
+        alert(`No hay comanda pendiente para la Mesa ${tableNum}`);
+        return;
+    }
 
-const clampPosition = (vector, limit = 30) => {
-  vector.x = THREE.MathUtils.clamp(vector.x, -limit, limit)
-  vector.z = THREE.MathUtils.clamp(vector.z, -limit, limit)
+    if (!selectedBurgerId) {
+        alert('¡Selecciona una hamburguesa del inventario primero!');
+        return;
+    }
+
+    const burger = gameState.cookedBurgers.find(b => b.id === selectedBurgerId);
+    if (!burger) return;
+
+    // Verificar si la hamburguesa coincide con la orden
+    const matches = checkOrderMatch(order, burger);
+    
+    if (matches) {
+        // Éxito
+        const timeLeft = order.timeLimit - (Date.now() - order.startTime);
+        const points = Math.max(10, Math.floor(timeLeft / 1000) * 2);
+        gameState.score += points;
+        
+        order.completed = true;
+        gameState.tables[tableNum] = null;
+        
+        // Remover hamburguesa del inventario
+        const burgerIndex = gameState.cookedBurgers.findIndex(b => b.id === selectedBurgerId);
+        if (burgerIndex > -1) {
+            gameState.cookedBurgers.splice(burgerIndex, 1);
+        }
+        selectedBurgerId = null;
+        
+        updateScore();
+        updateOrders();
+        updateInventory();
+        updateTables();
+        
+        // Efecto visual
+        const tableEl = document.querySelector(`[data-table="${tableNum}"]`);
+        tableEl.classList.add('success');
+        setTimeout(() => tableEl.classList.remove('success'), 1000);
+    } else {
+        // Error
+        alert('¡La hamburguesa no coincide con la orden!');
+        gameState.score = Math.max(0, gameState.score - 5);
+        updateScore();
+    }
 }
 
-const handlePointerDown = (event) => {
-  pointer.x = (event.clientX / window.innerWidth) * 2 - 1
-  pointer.y = -(event.clientY / window.innerHeight) * 2 + 1
-
-  raycaster.setFromCamera(pointer, camera)
-  const intersects = raycaster.intersectObject(horse, true)
-
-  if (intersects.length > 0) {
-    mountHorse()
-  }
+// Verificar si la hamburguesa coincide con la orden
+function checkOrderMatch(order, burger) {
+    if (order.ingredients.length !== burger.ingredients.length) {
+        return false;
+    }
+    
+    const orderSorted = [...order.ingredients].sort();
+    const burgerSorted = [...burger.ingredients].sort();
+    
+    return orderSorted.every((ing, i) => ing === burgerSorted[i]);
 }
 
-canvas.addEventListener('pointerdown', handlePointerDown)
-
-window.addEventListener('keydown', (event) => {
-  const key = event.key.toLowerCase()
-  if (key === 'escape') {
-    dismountHorse()
-    return
-  }
-
-  const controlKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ']
-  if (controlKeys.includes(key)) {
-    event.preventDefault()
-  }
-  pressedKeys.add(key)
-})
-
-window.addEventListener('keyup', (event) => {
-  pressedKeys.delete(event.key.toLowerCase())
-})
-
-const animateHorse = (delta) => {
-  if (!isMounted) return
-
-  const turnSpeed = 2.2
-  const walkSpeed = 6
-  const gallopSpeed = 12
-
-  const left = pressedKeys.has('a') || pressedKeys.has('arrowleft')
-  const right = pressedKeys.has('d') || pressedKeys.has('arrowright')
-  const forward = pressedKeys.has('w') || pressedKeys.has('arrowup')
-  const backward = pressedKeys.has('s') || pressedKeys.has('arrowdown')
-  const gallop = pressedKeys.has(' ')
-
-  if (left) {
-    horse.rotation.y += turnSpeed * delta
-  } else if (right) {
-    horse.rotation.y -= turnSpeed * delta
-  }
-
-  let moveFactor = 0
-  if (forward) moveFactor += 1
-  if (backward) moveFactor -= 0.5
-
-  if (moveFactor !== 0) {
-    const speed = gallop ? gallopSpeed : walkSpeed
-    const direction = new THREE.Vector3(
-      Math.sin(horse.rotation.y),
-      0,
-      Math.cos(horse.rotation.y)
-    )
-    direction.multiplyScalar(moveFactor * speed * delta)
-    horse.position.add(direction)
-    clampPosition(horse.position, 28)
-  }
-
-  const desiredCamera = horse.position
-    .clone()
-    .add(cameraOffset.clone().applyAxisAngle(upAxis, horse.rotation.y))
-
-  camera.position.lerp(desiredCamera, 1 - Math.pow(0.001, delta))
-  const lookTarget = horse.position.clone().add(lookOffset)
-  camera.lookAt(lookTarget)
+// Crear nueva orden
+function createOrder() {
+    if (!gameState.isPlaying) return;
+    
+    // Buscar mesa libre
+    const freeTables = [1, 2, 3, 4].filter(t => gameState.tables[t] === null);
+    if (freeTables.length === 0) return;
+    
+    const tableNum = freeTables[Math.floor(Math.random() * freeTables.length)];
+    const recipe = recipes[Math.floor(Math.random() * recipes.length)];
+    
+    const order = {
+        id: gameState.orderIdCounter++,
+        table: tableNum,
+        name: recipe.name,
+        ingredients: [...recipe.ingredients],
+        startTime: Date.now(),
+        timeLimit: 30000 + Math.random() * 20000, // 30-50 segundos
+        completed: false
+    };
+    
+    gameState.orders.push(order);
+    gameState.tables[tableNum] = order.id;
+    
+    updateOrders();
+    updateTables();
 }
 
-const animate = () => {
-  const delta = clock.getDelta()
-  requestAnimationFrame(animate)
-  animateHorse(delta)
-
-  if (!isMounted) {
-    controls.update()
-  }
-
-  renderer.render(scene, camera)
+// Actualizar lista de órdenes
+function updateOrders() {
+    const activeOrders = gameState.orders.filter(o => !o.completed);
+    
+    if (activeOrders.length === 0) {
+        elements.ordersList.innerHTML = '<p class="empty-message">Esperando comandas...</p>';
+        return;
+    }
+    
+    const ordersHTML = activeOrders.map(order => {
+        const timeLeft = Math.max(0, order.timeLimit - (Date.now() - order.startTime));
+        const seconds = Math.floor(timeLeft / 1000);
+        const isUrgent = seconds < 10;
+        
+        const ingredientsHTML = order.ingredients.map(id => ingredients[id].emoji).join(' ');
+        
+        return `
+            <div class="order-item ${isUrgent ? 'urgent' : ''}" data-order-id="${order.id}">
+                <div class="order-header">
+                    <span class="order-name">${order.name}</span>
+                    <span class="order-table">Mesa ${order.table}</span>
+                </div>
+                <div class="order-ingredients">${ingredientsHTML}</div>
+                <div class="order-timer">⏱️ ${seconds}s</div>
+            </div>
+        `;
+    }).join('');
+    
+    elements.ordersList.innerHTML = ordersHTML;
 }
 
-animate()
-
-const handleResize = () => {
-  const { innerWidth, innerHeight } = window
-  camera.aspect = innerWidth / innerHeight
-  camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth, innerHeight)
+// Actualizar estado de mesas
+function updateTables() {
+    [1, 2, 3, 4].forEach(tableNum => {
+        const order = gameState.orders.find(o => o.table === tableNum && !o.completed);
+        const statusEl = document.querySelector(`[data-status="${tableNum}"]`);
+        
+        if (order) {
+            const timeLeft = Math.max(0, order.timeLimit - (Date.now() - order.startTime));
+            const seconds = Math.floor(timeLeft / 1000);
+            statusEl.textContent = `Orden #${order.id} (${seconds}s)`;
+            statusEl.parentElement.classList.add('has-order');
+        } else {
+            statusEl.textContent = 'Libre';
+            statusEl.parentElement.classList.remove('has-order');
+        }
+    });
 }
 
-window.addEventListener('resize', handleResize)
+// Actualizar puntuación
+function updateScore() {
+    elements.score.textContent = gameState.score;
+}
+
+// Actualizar timer
+function updateTimer() {
+    if (!gameState.isPlaying) return;
+    
+    gameState.timeElapsed += 1;
+    const minutes = Math.floor(gameState.timeElapsed / 60);
+    const seconds = gameState.timeElapsed % 60;
+    elements.timer.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+// Iniciar juego
+function startGame() {
+    gameState.isPlaying = true;
+    gameState.score = 0;
+    gameState.timeElapsed = 0;
+    gameState.currentBurger = [];
+    gameState.cookedBurgers = [];
+    gameState.orders = [];
+    gameState.tables = { 1: null, 2: null, 3: null, 4: null };
+    gameState.orderIdCounter = 1;
+    selectedBurgerId = null;
+    
+    elements.startModal.classList.add('hidden');
+    elements.gameOverModal.classList.add('hidden');
+    
+    updateScore();
+    updateOrders();
+    updateInventory();
+    updateTables();
+    updateBurgerPreview();
+    
+    // Crear primera orden después de 2 segundos
+    setTimeout(() => createOrder(), 2000);
+    
+    // Crear órdenes periódicamente
+    orderInterval = setInterval(() => {
+        if (gameState.isPlaying && Math.random() > 0.3) {
+            createOrder();
+        }
+    }, 8000);
+    
+    // Actualizar timer cada segundo
+    timerInterval = setInterval(updateTimer, 1000);
+    
+    // Actualizar órdenes y mesas cada segundo
+    updateInterval = setInterval(() => {
+        updateOrders();
+        updateTables();
+        
+        // Verificar órdenes expiradas
+        gameState.orders.forEach(order => {
+            if (!order.completed) {
+                const timeLeft = order.timeLimit - (Date.now() - order.startTime);
+                if (timeLeft <= 0) {
+                    order.completed = true;
+                    gameState.tables[order.table] = null;
+                    gameState.score = Math.max(0, gameState.score - 10);
+                    updateScore();
+                }
+            }
+        });
+        
+        // Verificar fin del juego (después de 2 minutos)
+        if (gameState.timeElapsed >= 120) {
+            endGame();
+        }
+    }, 1000);
+}
+
+// Terminar juego
+function endGame() {
+    gameState.isPlaying = false;
+    
+    clearInterval(orderInterval);
+    clearInterval(timerInterval);
+    clearInterval(updateInterval);
+    
+    const deliveredCount = gameState.orders.filter(o => o.completed).length;
+    elements.finalScore.textContent = gameState.score;
+    elements.finalDelivered.textContent = deliveredCount;
+    elements.gameOverModal.classList.remove('hidden');
+}
+
+// Reiniciar juego
+function restartGame() {
+    endGame();
+    setTimeout(() => {
+        elements.gameOverModal.classList.add('hidden');
+        startGame();
+    }, 100);
+}
+
+// Variables de intervalos
+let orderInterval, timerInterval, updateInterval;
+
+// Inicializar cuando el DOM esté listo
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+} else {
+    init();
+}
