@@ -1,51 +1,35 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Platformer Game</title>
-    <style>
-        body {
-            margin: 0;
-            overflow: hidden;
-            font-family: Arial, sans-serif;
-        }
-
-        canvas {
-            display: block;
-        }
-
-        #instructions {
-            position: absolute;
-            top: 20px;
-            left: 20px;
-            color: white;
-            background-color: rgba(0, 0, 0, 0.7);
-            padding: 15px;
-            border-radius: 5px;
-            font-size: 14px;
-        }
-
-        #instructions h3 {
-            margin-top: 0;
-        }
-
-        #instructions ul {
-            margin-bottom: 0;
-            padding-left: 20px;
-        }
-    </style>
+    <title>Flappy Bird 3D</title>
+    <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-    <div id="instructions">
-        <h3>Controls</h3>
-        <ul>
-            <li>W/A/S/D - Move</li>
-            <li>SPACE - Jump</li>
-            <li>Mouse - Look around</li>
-            <li>Click to lock pointer</li>
-        </ul>
+    <div id="app">
+        <canvas id="game-canvas"></canvas>
+        
+        <div class="ui-container">
+            <div class="score-panel">
+                <div class="score">Puntuación: <span id="score">0</span></div>
+                <div class="lives">Vidas: <span id="lives">3</span></div>
+            </div>
+            
+            <div id="start-screen" class="screen">
+                <h1>🐦 Flappy Bird 3D</h1>
+                <p>Presiona ESPACIO o haz clic para volar</p>
+                <p class="warning">⚠️ Si tocas el suelo 3 veces, pierdes</p>
+                <button id="start-btn">Comenzar</button>
+            </div>
+            
+            <div id="game-over-screen" class="screen hidden">
+                <h1>Game Over</h1>
+                <p>Puntuación final: <span id="final-score">0</span></p>
+                <button id="restart-btn">Jugar de nuevo</button>
+            </div>
+        </div>
     </div>
-    <script type="module" src="/main.js"></script>
+    <script type="module" src="/src/main.js"></script>
 </body>
 </html>

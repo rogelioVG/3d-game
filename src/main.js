@@ -1,478 +1,373 @@
 import './style.css'
 import * as THREE from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
-const app = document.querySelector('#app')
+// Estado del juego
+const gameState = {
+    isPlaying: false,
+    isGameOver: false,
+    score: 0,
+    lives: 3,
+    groundHits: 0,
+    speed: 0.02
+}
 
-app.innerHTML = `
-  <canvas id="farm-canvas"></canvas>
-  <section class="hud">
-    <div class="hud__header">
-      <h1>Granjita interactiva</h1>
-      <p class="status" data-status>Haz clic en el caballo para montarlo.</p>
-    </div>
-    <p data-tip>Usa el mouse para explorar. Presiona <kbd>Esc</kbd> para bajar del caballo.</p>
-    <ul class="actions">
-      <li><strong>W / ↑</strong> Avanza</li>
-      <li><strong>S / ↓</strong> Retrocede suave</li>
-      <li><strong>A / ←</strong> Gira a la izquierda</li>
-      <li><strong>D / →</strong> Gira a la derecha</li>
-      <li><strong>Espacio</strong> Galope más rápido</li>
-    </ul>
-  </section>
-`
+// Escena
+const canvas = document.getElementById('game-canvas')
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0x87ceeb) // Cielo azul
+scene.fog = new THREE.Fog(0x87ceeb, 10, 100)
 
-const canvas = document.getElementById('farm-canvas')
+// Cámara
+const camera = new THREE.PerspectiveCamera(
+    75,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    1000
+)
+camera.position.set(0, 3, 8)
+camera.lookAt(0, 2, 0)
+
+// Renderer
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+renderer.setSize(window.innerWidth, window.innerHeight)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-renderer.setSize(window.innerWidth, window.innerHeight)
 
-const scene = new THREE.Scene()
-scene.background = new THREE.Color(0x87ceeb)
-scene.fog = new THREE.Fog(0x87ceeb, 45, 160)
+// Iluminación
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.6)
+scene.add(ambientLight)
 
-const camera = new THREE.PerspectiveCamera(
-  60,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  400
-)
-camera.position.set(25, 18, 25)
+const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8)
+directionalLight.position.set(5, 10, 5)
+directionalLight.castShadow = true
+directionalLight.shadow.camera.left = -20
+directionalLight.shadow.camera.right = 20
+directionalLight.shadow.camera.top = 20
+directionalLight.shadow.camera.bottom = -20
+directionalLight.shadow.mapSize.width = 2048
+directionalLight.shadow.mapSize.height = 2048
+scene.add(directionalLight)
 
-const controls = new OrbitControls(camera, renderer.domElement)
-controls.target.set(0, 2, 0)
-controls.enableDamping = true
-controls.maxPolarAngle = Math.PI / 2.1
-
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x2f7a0b, 0.85)
-scene.add(hemiLight)
-
-const sun = new THREE.DirectionalLight(0xfff4c1, 1.1)
-sun.position.set(35, 50, 20)
-sun.castShadow = true
-sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.camera.left = -60
-sun.shadow.camera.right = 60
-sun.shadow.camera.top = 60
-sun.shadow.camera.bottom = -60
-scene.add(sun)
-
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({ color: 0x6ab04c })
-)
+// Suelo
+const groundGeometry = new THREE.PlaneGeometry(200, 200)
+const groundMaterial = new THREE.MeshStandardMaterial({ 
+    color: 0x4a7c59,
+    roughness: 0.8
+})
+const ground = new THREE.Mesh(groundGeometry, groundMaterial)
 ground.rotation.x = -Math.PI / 2
+ground.position.y = 0
 ground.receiveShadow = true
 scene.add(ground)
 
-const dirtPath = new THREE.Mesh(
-  new THREE.BoxGeometry(60, 0.2, 6),
-  new THREE.MeshStandardMaterial({ color: 0xc49b63 })
-)
-dirtPath.position.set(0, 0.05, 0)
-dirtPath.receiveShadow = true
-scene.add(dirtPath)
+// Pájaro
+const birdGroup = new THREE.Group()
 
-const addField = (x, z, color) => {
-  const field = new THREE.Mesh(
-    new THREE.BoxGeometry(10, 0.4, 16),
-    new THREE.MeshStandardMaterial({ color })
-  )
-  field.position.set(x, 0.2, z)
-  field.receiveShadow = true
-  scene.add(field)
+// Cuerpo del pájaro
+const bodyGeometry = new THREE.SphereGeometry(0.3, 16, 16)
+const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0xffd700 })
+const body = new THREE.Mesh(bodyGeometry, bodyMaterial)
+body.castShadow = true
+birdGroup.add(body)
+
+// Pico
+const beakGeometry = new THREE.ConeGeometry(0.1, 0.3, 8)
+const beakMaterial = new THREE.MeshStandardMaterial({ color: 0xff6b35 })
+const beak = new THREE.Mesh(beakGeometry, beakMaterial)
+beak.position.set(0.3, 0, 0)
+beak.rotation.z = Math.PI / 2
+birdGroup.add(beak)
+
+// Alas
+const wingGeometry = new THREE.BoxGeometry(0.4, 0.1, 0.2)
+const wingMaterial = new THREE.MeshStandardMaterial({ color: 0xffaa00 })
+const leftWing = new THREE.Mesh(wingGeometry, wingMaterial)
+leftWing.position.set(0, 0, -0.2)
+leftWing.castShadow = true
+birdGroup.add(leftWing)
+
+const rightWing = leftWing.clone()
+rightWing.position.set(0, 0, 0.2)
+birdGroup.add(rightWing)
+
+birdGroup.position.set(0, 3, 0)
+scene.add(birdGroup)
+
+// Física del pájaro
+const birdPhysics = {
+    position: new THREE.Vector3(0, 3, 0),
+    velocity: new THREE.Vector3(0, 0, 0),
+    gravity: -0.015,
+    jumpForce: 0.25,
+    minY: 0.3, // Altura mínima antes de tocar el suelo
+    groundLevel: 0.3
 }
 
-addField(-18, -18, 0xa66a2c)
-addField(-5, -18, 0xc97c38)
-addField(8, -18, 0xa66a2c)
+// Obstáculos (tubos)
+const pipes = []
+const pipeGap = 4 // Espacio entre tubos
+const pipeSpacing = 8 // Distancia entre pares de tubos
+let nextPipeX = 15
 
-const addTree = (x, z) => {
-  const tree = new THREE.Group()
-
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.6, 0.8, 4, 12),
-    new THREE.MeshStandardMaterial({ color: 0x8b5a2b })
-  )
-  trunk.position.y = 2
-  trunk.castShadow = true
-  trunk.receiveShadow = true
-
-  const leaves = new THREE.Mesh(
-    new THREE.SphereGeometry(2.3, 16, 16),
-    new THREE.MeshStandardMaterial({ color: 0x2e7d32 })
-  )
-  leaves.position.y = 4.3
-  leaves.castShadow = true
-
-  tree.add(trunk)
-  tree.add(leaves)
-  tree.position.set(x, 0, z)
-  scene.add(tree)
+function createPipe(x, gapCenter) {
+    const pipeGroup = new THREE.Group()
+    const pipeWidth = 1.5
+    const pipeColor = 0x2ecc71
+    
+    // Tubo superior
+    const topPipeGeometry = new THREE.BoxGeometry(pipeWidth, 20, pipeWidth)
+    const topPipeMaterial = new THREE.MeshStandardMaterial({ color: pipeColor })
+    const topPipe = new THREE.Mesh(topPipeGeometry, topPipeMaterial)
+    topPipe.position.y = gapCenter + pipeGap / 2 + 10
+    topPipe.castShadow = true
+    topPipe.receiveShadow = true
+    pipeGroup.add(topPipe)
+    
+    // Tubo inferior
+    const bottomPipe = topPipe.clone()
+    bottomPipe.position.y = gapCenter - pipeGap / 2 - 10
+    pipeGroup.add(bottomPipe)
+    
+    pipeGroup.position.x = x
+    scene.add(pipeGroup)
+    
+    pipes.push({
+        group: pipeGroup,
+        x: x,
+        gapCenter: gapCenter,
+        passed: false,
+        topBounds: {
+            minY: gapCenter + pipeGap / 2,
+            maxY: 100
+        },
+        bottomBounds: {
+            minY: -100,
+            maxY: gapCenter - pipeGap / 2
+        }
+    })
+    
+    return pipeGroup
 }
 
-;[
-  [-25, 10],
-  [-30, -5],
-  [30, 5],
-  [22, -12],
-  [28, -25],
-  [-15, 25]
-].forEach(([x, z]) => addTree(x, z))
+// Generar obstáculos iniciales
+for (let i = 0; i < 10; i++) {
+    const gapCenter = Math.random() * 3 - 1.5 // Entre -1.5 y 1.5
+    createPipe(nextPipeX, gapCenter)
+    nextPipeX += pipeSpacing
+}
 
-const createFence = (size = 40) => {
-  const fenceGroup = new THREE.Group()
-  const postGeometry = new THREE.BoxGeometry(0.4, 2.8, 0.4)
-  const railGeometry = new THREE.BoxGeometry(size * 2, 0.25, 0.25)
-  const material = new THREE.MeshStandardMaterial({ color: 0xe1c699 })
+// UI Elements
+const scoreElement = document.getElementById('score')
+const livesElement = document.getElementById('lives')
+const startScreen = document.getElementById('start-screen')
+const gameOverScreen = document.getElementById('game-over-screen')
+const finalScoreElement = document.getElementById('final-score')
+const startBtn = document.getElementById('start-btn')
+const restartBtn = document.getElementById('restart-btn')
 
-  for (let i = -size; i <= size; i += 4) {
-    const postFront = new THREE.Mesh(postGeometry, material)
-    postFront.position.set(i, 1.4, size)
-    postFront.castShadow = true
-    fenceGroup.add(postFront)
+function updateUI() {
+    scoreElement.textContent = gameState.score
+    livesElement.textContent = gameState.lives - gameState.groundHits
+}
 
-    const postBack = postFront.clone()
-    postBack.position.z = -size
-    fenceGroup.add(postBack)
-
-    if (i === -size || i === size) {
-      const postLeft = postFront.clone()
-      postLeft.position.set(size, 1.4, i)
-      fenceGroup.add(postLeft)
-
-      const postRight = postFront.clone()
-      postRight.position.set(-size, 1.4, i)
-      fenceGroup.add(postRight)
+function startGame() {
+    gameState.isPlaying = true
+    gameState.isGameOver = false
+    gameState.score = 0
+    gameState.groundHits = 0
+    gameState.speed = 0.02
+    
+    birdPhysics.position.set(0, 3, 0)
+    birdPhysics.velocity.set(0, 0, 0)
+    
+    // Resetear obstáculos
+    pipes.forEach(pipe => {
+        scene.remove(pipe.group)
+        pipe.group.traverse(child => {
+            if (child.geometry) child.geometry.dispose()
+            if (child.material) child.material.dispose()
+        })
+    })
+    pipes.length = 0
+    nextPipeX = 15
+    
+    for (let i = 0; i < 10; i++) {
+        const gapCenter = Math.random() * 3 - 1.5
+        createPipe(nextPipeX, gapCenter)
+        nextPipeX += pipeSpacing
     }
-  }
-
-  const frontRail = new THREE.Mesh(railGeometry, material)
-  frontRail.position.set(0, 2.1, size)
-  frontRail.castShadow = true
-  fenceGroup.add(frontRail)
-
-  const backRail = frontRail.clone()
-  backRail.position.z = -size
-  fenceGroup.add(backRail)
-
-  const sideRail = new THREE.Mesh(
-    new THREE.BoxGeometry(0.25, 0.25, size * 2),
-    material
-  )
-  sideRail.position.set(size, 2.1, 0)
-  sideRail.castShadow = true
-  fenceGroup.add(sideRail)
-
-  const sideRailOpp = sideRail.clone()
-  sideRailOpp.position.x = -size
-  fenceGroup.add(sideRailOpp)
-
-  scene.add(fenceGroup)
+    
+    startScreen.classList.add('hidden')
+    gameOverScreen.classList.add('hidden')
+    updateUI()
 }
 
-createFence(32)
-
-const createAnimal = ({ bodyColor, accentColor, scale }) => {
-  const group = new THREE.Group()
-  const matBody = new THREE.MeshStandardMaterial({ color: bodyColor })
-  const matAccent = new THREE.MeshStandardMaterial({
-    color: accentColor ?? bodyColor
-  })
-
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.8, 1, 1).scale(scale, scale, scale),
-    matBody
-  )
-  body.position.y = 0.9 * scale
-  body.castShadow = true
-  group.add(body)
-
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.8, 0.8, 0.8).scale(scale, scale, scale),
-    matBody
-  )
-  head.position.set(1.2 * scale, 1.3 * scale, 0)
-  head.castShadow = true
-  group.add(head)
-
-  const snout = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.4, 0.5).scale(scale, scale, scale),
-    matAccent
-  )
-  snout.position.set(1.55 * scale, 1.1 * scale, 0)
-  snout.castShadow = true
-  group.add(snout)
-
-  const legGeometry = new THREE.BoxGeometry(0.3, 0.8, 0.3).scale(
-    scale,
-    scale,
-    scale
-  )
-  const legMaterial = new THREE.MeshStandardMaterial({ color: 0x4a2f1b })
-  const legOffsets = [
-    [-0.6, 0, -0.3],
-    [0.6, 0, -0.3],
-    [-0.6, 0, 0.3],
-    [0.6, 0, 0.3]
-  ]
-
-  legOffsets.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, legMaterial)
-    leg.position.set(x * scale, 0.4 * scale, z * scale)
-    leg.castShadow = true
-    group.add(leg)
-  })
-
-  return group
+function gameOver() {
+    gameState.isPlaying = false
+    gameState.isGameOver = true
+    finalScoreElement.textContent = gameState.score
+    gameOverScreen.classList.remove('hidden')
 }
 
-const animals = [
-  { bodyColor: 0xffffff, accentColor: 0xffc0cb, scale: 1, position: [-10, -6] },
-  { bodyColor: 0xf8a5c2, accentColor: 0xffd1dc, scale: 0.9, position: [-6, -9] },
-  { bodyColor: 0xf9f7cf, accentColor: 0xf6e58d, scale: 0.6, position: [4, -5] },
-  { bodyColor: 0xc7ecee, accentColor: 0x95afc0, scale: 0.85, position: [7, -8] }
-]
+function checkCollisions() {
+    const birdY = birdPhysics.position.y
+    const birdRadius = 0.3
+    
+    // Colisión con el suelo
+    if (birdY <= birdPhysics.groundLevel) {
+        birdPhysics.position.y = birdPhysics.groundLevel
+        birdPhysics.velocity.y = 0
+        
+        if (!gameState.isGameOver) {
+            gameState.groundHits++
+            updateUI()
+            
+            if (gameState.groundHits >= 3) {
+                gameOver()
+                return
+            }
+        }
+    }
+    
+    // Colisión con obstáculos
+    if (gameState.isPlaying && !gameState.isGameOver) {
+        for (const pipe of pipes) {
+            const pipeX = pipe.group.position.x
+            const distanceX = Math.abs(pipeX - birdPhysics.position.x)
+            
+            if (distanceX < 0.9) { // Dentro del rango del tubo
+                // Verificar si está en el espacio libre
+                const inGap = birdY > pipe.gapCenter - pipeGap / 2 && 
+                             birdY < pipe.gapCenter + pipeGap / 2
+                
+                if (!inGap) {
+                    gameOver()
+                    return
+                }
+                
+                // Incrementar puntuación al pasar el tubo
+                if (!pipe.passed && pipeX < birdPhysics.position.x - 0.5) {
+                    pipe.passed = true
+                    gameState.score++
+                    updateUI()
+                }
+            }
+        }
+    }
+}
 
-animals.forEach((config) => {
-  const animal = createAnimal(config)
-  animal.position.set(config.position[0], 0, config.position[1])
-  scene.add(animal)
+// Controles
+let isFlapping = false
+
+function flap() {
+    if (!gameState.isPlaying || gameState.isGameOver) return
+    birdPhysics.velocity.y = birdPhysics.jumpForce
+    isFlapping = true
+    
+    // Animación de las alas
+    const wings = [leftWing, rightWing]
+    wings.forEach(wing => {
+        wing.rotation.x = -Math.PI / 4
+    })
+    
+    setTimeout(() => {
+        wings.forEach(wing => {
+            wing.rotation.x = 0
+        })
+        isFlapping = false
+    }, 150)
+}
+
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+        e.preventDefault()
+        if (!gameState.isPlaying && !gameState.isGameOver) {
+            startGame()
+        } else {
+            flap()
+        }
+    }
 })
 
-const createHorse = () => {
-  const group = new THREE.Group()
-  const coat = new THREE.MeshStandardMaterial({ color: 0x8d5524 })
-  const maneMat = new THREE.MeshStandardMaterial({ color: 0x2f1b0c })
-  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x3c3b3d })
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 0.9), coat)
-  body.position.y = 1.7
-  body.castShadow = true
-  group.add(body)
-
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.2, 0.7), coat)
-  neck.position.set(1.7, 2.2, 0)
-  neck.rotation.z = -0.2
-  neck.castShadow = true
-  group.add(neck)
-
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.6), coat)
-  head.position.set(2.4, 2.5, 0)
-  head.castShadow = true
-  group.add(head)
-
-  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.5), saddleMat)
-  muzzle.position.set(2.8, 2.3, 0)
-  muzzle.castShadow = true
-  group.add(muzzle)
-
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 0.8), maneMat)
-  mane.position.set(1.1, 2.5, 0)
-  mane.castShadow = true
-  group.add(mane)
-
-  const tail = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.15, 0.4, 2, 8),
-    maneMat
-  )
-  tail.position.set(-1.5, 1.4, 0)
-  tail.rotation.x = Math.PI / 10
-  tail.castShadow = true
-  group.add(tail)
-
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 0.9), saddleMat)
-  saddle.position.set(0.2, 2.4, 0)
-  saddle.castShadow = true
-  group.add(saddle)
-
-  const stirrupGeo = new THREE.TorusGeometry(0.2, 0.05, 8, 12)
-  const stirrupMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea })
-  const stirrupL = new THREE.Mesh(stirrupGeo, stirrupMat)
-  stirrupL.rotation.x = Math.PI / 2
-  stirrupL.position.set(0.4, 1.7, 0.55)
-  group.add(stirrupL)
-  const stirrupR = stirrupL.clone()
-  stirrupR.position.z = -0.55
-  group.add(stirrupR)
-
-  const legGeometry = new THREE.BoxGeometry(0.35, 1.6, 0.35)
-  const legPositions = [
-    [1, 0.8, 0.3],
-    [-0.8, 0.8, 0.3],
-    [1, 0.8, -0.3],
-    [-0.8, 0.8, -0.3]
-  ]
-
-  legPositions.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, coat)
-    leg.position.set(x, y, z)
-    leg.castShadow = true
-    group.add(leg)
-  })
-
-  group.traverse((child) => {
-    if (child.isMesh) {
-      child.castShadow = true
-      child.receiveShadow = child.receiveShadow ?? false
+window.addEventListener('click', () => {
+    if (!gameState.isPlaying && !gameState.isGameOver) {
+        startGame()
+    } else if (gameState.isPlaying) {
+        flap()
     }
-  })
+})
 
-  return group
-}
+startBtn.addEventListener('click', startGame)
+restartBtn.addEventListener('click', startGame)
 
-const horse = createHorse()
-horse.position.set(-4, 0, 4)
-scene.add(horse)
-
-const statusLabel = document.querySelector('[data-status]')
-const tipLabel = document.querySelector('[data-tip]')
-
-let isMounted = false
-const pressedKeys = new Set()
+// Animación
 const clock = new THREE.Clock()
-const raycaster = new THREE.Raycaster()
-const pointer = new THREE.Vector2()
-const upAxis = new THREE.Vector3(0, 1, 0)
-const cameraOffset = new THREE.Vector3(0, 4, 8)
-const lookOffset = new THREE.Vector3(0, 2, 0)
 
-const updateStatusText = () => {
-  if (!statusLabel) return
-  if (isMounted) {
-    statusLabel.textContent = '¡Estás montando! Usa WASD o las flechas para cabalgar.'
-    statusLabel.classList.add('status--mounted')
-  } else {
-    statusLabel.textContent = 'Haz clic en el caballo para montarlo.'
-    statusLabel.classList.remove('status--mounted')
-  }
-}
-
-const mountHorse = () => {
-  if (isMounted) return
-  isMounted = true
-  document.body.classList.add('mounted')
-  controls.enabled = false
-  updateStatusText()
-  if (tipLabel) tipLabel.textContent = 'Mantén presionado espacio para galopar. Presiona Esc para bajar.'
-}
-
-const dismountHorse = () => {
-  if (!isMounted) return
-  isMounted = false
-  document.body.classList.remove('mounted')
-  controls.enabled = true
-  updateStatusText()
-  if (tipLabel) {
-    tipLabel.textContent =
-      'Explora libremente con el mouse o vuelve a subirte haciendo clic en el caballo.'
-  }
-}
-
-updateStatusText()
-
-const clampPosition = (vector, limit = 30) => {
-  vector.x = THREE.MathUtils.clamp(vector.x, -limit, limit)
-  vector.z = THREE.MathUtils.clamp(vector.z, -limit, limit)
-}
-
-const handlePointerDown = (event) => {
-  pointer.x = (event.clientX / window.innerWidth) * 2 - 1
-  pointer.y = -(event.clientY / window.innerHeight) * 2 + 1
-
-  raycaster.setFromCamera(pointer, camera)
-  const intersects = raycaster.intersectObject(horse, true)
-
-  if (intersects.length > 0) {
-    mountHorse()
-  }
-}
-
-canvas.addEventListener('pointerdown', handlePointerDown)
-
-window.addEventListener('keydown', (event) => {
-  const key = event.key.toLowerCase()
-  if (key === 'escape') {
-    dismountHorse()
-    return
-  }
-
-  const controlKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ']
-  if (controlKeys.includes(key)) {
-    event.preventDefault()
-  }
-  pressedKeys.add(key)
-})
-
-window.addEventListener('keyup', (event) => {
-  pressedKeys.delete(event.key.toLowerCase())
-})
-
-const animateHorse = (delta) => {
-  if (!isMounted) return
-
-  const turnSpeed = 2.2
-  const walkSpeed = 6
-  const gallopSpeed = 12
-
-  const left = pressedKeys.has('a') || pressedKeys.has('arrowleft')
-  const right = pressedKeys.has('d') || pressedKeys.has('arrowright')
-  const forward = pressedKeys.has('w') || pressedKeys.has('arrowup')
-  const backward = pressedKeys.has('s') || pressedKeys.has('arrowdown')
-  const gallop = pressedKeys.has(' ')
-
-  if (left) {
-    horse.rotation.y += turnSpeed * delta
-  } else if (right) {
-    horse.rotation.y -= turnSpeed * delta
-  }
-
-  let moveFactor = 0
-  if (forward) moveFactor += 1
-  if (backward) moveFactor -= 0.5
-
-  if (moveFactor !== 0) {
-    const speed = gallop ? gallopSpeed : walkSpeed
-    const direction = new THREE.Vector3(
-      Math.sin(horse.rotation.y),
-      0,
-      Math.cos(horse.rotation.y)
-    )
-    direction.multiplyScalar(moveFactor * speed * delta)
-    horse.position.add(direction)
-    clampPosition(horse.position, 28)
-  }
-
-  const desiredCamera = horse.position
-    .clone()
-    .add(cameraOffset.clone().applyAxisAngle(upAxis, horse.rotation.y))
-
-  camera.position.lerp(desiredCamera, 1 - Math.pow(0.001, delta))
-  const lookTarget = horse.position.clone().add(lookOffset)
-  camera.lookAt(lookTarget)
-}
-
-const animate = () => {
-  const delta = clock.getDelta()
-  requestAnimationFrame(animate)
-  animateHorse(delta)
-
-  if (!isMounted) {
-    controls.update()
-  }
-
-  renderer.render(scene, camera)
+function animate() {
+    requestAnimationFrame(animate)
+    
+    const delta = clock.getDelta()
+    
+    if (gameState.isPlaying && !gameState.isGameOver) {
+        // Aplicar gravedad
+        birdPhysics.velocity.y += birdPhysics.gravity
+        birdPhysics.position.y += birdPhysics.velocity.y
+        
+        // Limitar velocidad máxima hacia abajo
+        birdPhysics.velocity.y = Math.max(birdPhysics.velocity.y, -0.5)
+        
+        // Rotación del pájaro basada en velocidad
+        const rotation = Math.min(Math.max(birdPhysics.velocity.y * 2, -Math.PI / 3), Math.PI / 3)
+        birdGroup.rotation.x = rotation
+        
+        // Mover obstáculos hacia el pájaro
+        pipes.forEach(pipe => {
+            pipe.group.position.x -= gameState.speed * 60 * delta
+            
+            // Si el tubo sale de la pantalla, eliminarlo
+            if (pipe.group.position.x < -20) {
+                scene.remove(pipe.group)
+                pipe.group.traverse(child => {
+                    if (child.geometry) child.geometry.dispose()
+                    if (child.material) child.material.dispose()
+                })
+                const index = pipes.indexOf(pipe)
+                if (index > -1) pipes.splice(index, 1)
+            }
+        })
+        
+        // Generar nuevos obstáculos
+        const lastPipe = pipes[pipes.length - 1]
+        if (!lastPipe || lastPipe.group.position.x < 10) {
+            const gapCenter = Math.random() * 3 - 1.5
+            createPipe(nextPipeX, gapCenter)
+            nextPipeX += pipeSpacing
+        }
+        
+        // Aumentar velocidad gradualmente
+        gameState.speed += 0.00001
+    }
+    
+    // Actualizar posición del pájaro
+    birdGroup.position.copy(birdPhysics.position)
+    
+    // Verificar colisiones
+    checkCollisions()
+    
+    // Actualizar cámara para seguir al pájaro
+    camera.position.x = birdPhysics.position.x
+    camera.position.y = birdPhysics.position.y + 2
+    camera.position.z = 8
+    camera.lookAt(birdPhysics.position.x, birdPhysics.position.y, birdPhysics.position.z)
+    
+    renderer.render(scene, camera)
 }
 
 animate()
 
-const handleResize = () => {
-  const { innerWidth, innerHeight } = window
-  camera.aspect = innerWidth / innerHeight
-  camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth, innerHeight)
-}
-
-window.addEventListener('resize', handleResize)
+// Manejar redimensionamiento
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight
+    camera.updateProjectionMatrix()
+    renderer.setSize(window.innerWidth, window.innerHeight)
+})
