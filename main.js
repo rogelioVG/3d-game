@@ -237,7 +237,7 @@ class Enemy {
         this.velocity = new THREE.Vector3(0, 0, 0);
         this.rotation = Math.random() * Math.PI * 2;
         this.speed = 0.05;
-        this.health = 50;
+        this.health = 3;
         this.shootTimer = 0;
         this.directionChangeTimer = 0;
         this.targetDirection = new THREE.Vector3(
@@ -559,7 +559,7 @@ function updateProjectiles(delta) {
                 const enemy = gameState.enemies[j];
                 const distance = projectile.position.distanceTo(enemy.position);
                 if (distance < 1) {
-                    if (enemy.takeDamage(10)) {
+                    if (enemy.takeDamage(1)) {
                         gameState.enemies.splice(j, 1);
                     }
                     scene.remove(projectile);
