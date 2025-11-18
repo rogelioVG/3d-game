@@ -122,6 +122,42 @@
         #startScreen button:hover {
             transform: scale(1.1);
         }
+
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 30px;
+            height: 30px;
+            pointer-events: none;
+            z-index: 1000;
+            display: none;
+        }
+
+        #crosshair::before,
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            background-color: rgba(255, 255, 255, 0.8);
+            box-shadow: 0 0 5px rgba(255, 107, 157, 0.8);
+        }
+
+        #crosshair::before {
+            width: 2px;
+            height: 20px;
+            top: 5px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        #crosshair::after {
+            width: 20px;
+            height: 2px;
+            left: 5px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
     </style>
 </head>
 <body>
@@ -148,6 +184,7 @@
                 <div id="healthFill"></div>
             </div>
         </div>
+        <div id="crosshair"></div>
     </div>
     <script type="module" src="/main.js"></script>
 </body>
