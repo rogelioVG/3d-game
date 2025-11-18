@@ -24,7 +24,7 @@ const gameState = {
 // Scene setup
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 20, 80);
+scene.fog = new THREE.Fog(0x87ceeb, 30, 150);
 
 // Camera setup
 const camera = new THREE.PerspectiveCamera(
@@ -56,19 +56,37 @@ directionalLight.shadow.mapSize.width = 2048;
 directionalLight.shadow.mapSize.height = 2048;
 scene.add(directionalLight);
 
-// Ground
-const groundGeometry = new THREE.BoxGeometry(100, 1, 100);
+// Infinite ground - using a plane that extends infinitely
 const groundMaterial = new THREE.MeshStandardMaterial({
     color: 0x4a7c59,
     roughness: 0.8
 });
-const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-ground.position.y = -0.5;
+const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(10000, 10000),
+    groundMaterial
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = 0;
 ground.receiveShadow = true;
 scene.add(ground);
 
-// Platforms
+// Platforms system
 const platforms = [];
+const generatedChunks = new Set(); // Track which chunks have been generated
+const CHUNK_SIZE = 20; // Size of each chunk
+const GENERATION_RADIUS = 3; // Generate chunks within this radius of player
+const CLEANUP_DISTANCE = 60; // Remove platforms beyond this distance
+const PLATFORMS_PER_CHUNK = 3; // Number of platforms per chunk
+
+// Simple seeded random number generator for consistent procedural generation
+function seededRandom(seed) {
+    const x = Math.sin(seed) * 10000;
+    return x - Math.floor(x);
+}
+
+function hash(x, z) {
+    return `${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`;
+}
 
 function createPlatform(x, y, z, width, height, depth, color = 0x8b4513) {
     const geometry = new THREE.BoxGeometry(width, height, depth);
@@ -92,43 +110,90 @@ function createPlatform(x, y, z, width, height, depth, color = 0x8b4513) {
     return platform;
 }
 
-// Create platforms - scattered across a larger map
-createPlatform(5, 1, 0, 4, 0.5, 4, 0x8b4513);
-createPlatform(10, 2, 5, 4, 0.5, 4, 0xa0522d);
-createPlatform(0, 1.5, -8, 6, 0.5, 4, 0x8b4513);
-createPlatform(-8, 2.5, -5, 4, 0.5, 4, 0xa0522d);
-createPlatform(-5, 1, 8, 5, 0.5, 5, 0x8b4513);
-createPlatform(8, 3, -8, 4, 0.5, 4, 0xa0522d);
+function generateChunk(chunkX, chunkZ) {
+    const chunkKey = hash(chunkX * CHUNK_SIZE, chunkZ * CHUNK_SIZE);
+    if (generatedChunks.has(chunkKey)) {
+        return; // Already generated
+    }
+    generatedChunks.add(chunkKey);
 
-// Additional platforms for larger map
-createPlatform(15, 1.5, -10, 5, 0.5, 5, 0x8b4513);
-createPlatform(-15, 2, 10, 4, 0.5, 4, 0xa0522d);
-createPlatform(-12, 3, -12, 4, 0.5, 4, 0x8b4513);
-createPlatform(18, 2.5, 8, 5, 0.5, 4, 0xa0522d);
-createPlatform(20, 1, 15, 4, 0.5, 4, 0x8b4513);
-createPlatform(-18, 1.5, -8, 5, 0.5, 5, 0xa0522d);
-createPlatform(12, 4, -15, 4, 0.5, 4, 0x8b4513);
-createPlatform(-10, 1, 15, 6, 0.5, 4, 0xa0522d);
-createPlatform(25, 3, 0, 4, 0.5, 4, 0x8b4513);
-createPlatform(-20, 2.5, 5, 5, 0.5, 5, 0xa0522d);
-createPlatform(8, 2, 20, 4, 0.5, 4, 0x8b4513);
-createPlatform(-8, 3.5, -18, 4, 0.5, 4, 0xa0522d);
-createPlatform(0, 2, 22, 5, 0.5, 5, 0x8b4513);
-createPlatform(15, 1, -20, 4, 0.5, 4, 0xa0522d);
-createPlatform(-25, 1.5, -2, 5, 0.5, 4, 0x8b4513);
+    const baseX = chunkX * CHUNK_SIZE;
+    const baseZ = chunkZ * CHUNK_SIZE;
+    
+    // Use chunk coordinates as seed for consistent generation
+    const seed = chunkX * 73856093 + chunkZ * 19349663;
+    
+    for (let i = 0; i < PLATFORMS_PER_CHUNK; i++) {
+        const platformSeed = seed + i * 83492791;
+        
+        // Random position within chunk
+        const x = baseX + (seededRandom(platformSeed) - 0.5) * CHUNK_SIZE;
+        const z = baseZ + (seededRandom(platformSeed + 1) - 0.5) * CHUNK_SIZE;
+        
+        // Random height (1 to 4 units)
+        const y = 1 + seededRandom(platformSeed + 2) * 3;
+        
+        // Random size
+        const width = 3 + seededRandom(platformSeed + 3) * 4;
+        const depth = 3 + seededRandom(platformSeed + 4) * 4;
+        const height = 0.5;
+        
+        // Random color variation
+        const colorVariation = seededRandom(platformSeed + 5);
+        const color = colorVariation < 0.5 ? 0x8b4513 : 0xa0522d;
+        
+        createPlatform(x, y, z, width, height, depth, color);
+    }
+}
 
-// Add ground as a platform
+function updateProceduralGeneration() {
+    const playerX = gameState.player.position.x;
+    const playerZ = gameState.player.position.z;
+    
+    // Generate chunks around player
+    const playerChunkX = Math.floor(playerX / CHUNK_SIZE);
+    const playerChunkZ = Math.floor(playerZ / CHUNK_SIZE);
+    
+    for (let dx = -GENERATION_RADIUS; dx <= GENERATION_RADIUS; dx++) {
+        for (let dz = -GENERATION_RADIUS; dz <= GENERATION_RADIUS; dz++) {
+            const chunkX = playerChunkX + dx;
+            const chunkZ = playerChunkZ + dz;
+            generateChunk(chunkX, chunkZ);
+        }
+    }
+    
+    // Clean up platforms that are too far away
+    const cleanupDistanceSq = CLEANUP_DISTANCE * CLEANUP_DISTANCE;
+    for (let i = platforms.length - 1; i >= 0; i--) {
+        const platform = platforms[i];
+        const dx = platform.mesh.position.x - playerX;
+        const dz = platform.mesh.position.z - playerZ;
+        const distanceSq = dx * dx + dz * dz;
+        
+        if (distanceSq > cleanupDistanceSq) {
+            scene.remove(platform.mesh);
+            platform.mesh.geometry.dispose();
+            platform.mesh.material.dispose();
+            platforms.splice(i, 1);
+        }
+    }
+}
+
+// Add ground as a platform for collision detection
 platforms.push({
     mesh: ground,
     bounds: {
-        minX: -50,
-        maxX: 50,
+        minX: -5000,
+        maxX: 5000,
         minY: -1,
         maxY: 0,
-        minZ: -50,
-        maxZ: 50
+        minZ: -5000,
+        maxZ: 5000
     }
 });
+
+// Generate initial platforms around starting position
+updateProceduralGeneration();
 
 // Player
 const playerGeometry = new THREE.CapsuleGeometry(0.5, 1, 8, 16);
@@ -264,6 +329,9 @@ function animate() {
 
     // Check collisions
     checkCollisions();
+
+    // Update procedural generation
+    updateProceduralGeneration();
 
     // Prevent falling through the world
     if (gameState.player.position.y < -10) {
