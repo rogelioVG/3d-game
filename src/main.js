@@ -25,12 +25,22 @@ app.innerHTML = `
         <span class="stat-value" id="score">0</span>
       </div>
     </div>
-    <p data-tip>¡Baila al mismo ritmo que los demás! Usa WASD para moverte y evita que te pisen.</p>
-    <ul class="actions">
-      <li><strong>W/A/S/D</strong> Mover jugador</li>
-      <li><strong>Mouse</strong> Rotar cámara</li>
-      <li><strong>Rueda</strong> Acercar/Alejar</li>
-    </ul>
+    <div class="instructions" id="instructions">
+      <div class="instructions-header">
+        <p data-tip>¡Baila al mismo ritmo que los demás! Usa WASD para moverte y evita que te pisen.</p>
+        <button class="close-btn" id="close-instructions" aria-label="Cerrar instrucciones">×</button>
+      </div>
+      <ul class="actions">
+        <li><strong>W/A/S/D</strong> Mover jugador (2 pasos por dirección)</li>
+        <li><strong>Mouse</strong> Rotar cámara</li>
+        <li><strong>Rueda</strong> Acercar/Alejar</li>
+      </ul>
+    </div>
+    <div class="spacing-control">
+      <label for="dancer-spacing">Distancia entre bailarines:</label>
+      <input type="range" id="dancer-spacing" min="0.5" max="3.5" step="0.1" value="2.5">
+      <span id="spacing-value">2.5</span>
+    </div>
   </section>
 `
 
@@ -753,11 +763,11 @@ const createDancer = (age = 'adult', skinTone = 0xffdbac, clothingColor = 0x4a90
     rightLeg,
     body,
     head,
-    phase: Math.random() * Math.PI * 2, // Fase aleatoria para variación
-    speed: 0.5 + Math.random() * 0.5, // Velocidad de baile variada
-    moveAngle: Math.random() * Math.PI * 2, // Ángulo de movimiento
-    moveSpeed: 0.02 + Math.random() * 0.03, // Velocidad de movimiento
-    baseRadius: 3 + Math.random() * (danceFloorSize / 2 - 3) // Radio base
+    phase: 0, // Todos con la misma fase (sin variación)
+    speed: 1.0, // Todos con la misma velocidad
+    moveAngle: 0, // Sin variación
+    moveSpeed: 0, // Sin movimiento individual
+    baseRadius: 0 // No usado
   }
   
   return dancerGroup
@@ -771,10 +781,10 @@ const skinTones = [0xffdbac, 0xf4c2a1, 0xd4a574, 0x8d5524, 0x654321]
 const clothingColors = [0x4a90e2, 0xe24a4a, 0x4ae24a, 0xe2e24a, 0xe24ae2, 0x4ae2e2]
 const ages = ['child', 'adult', 'elder']
 
-// Espaciado entre bailarines
-const rowSpacing = 2.5 // Distancia entre filas
-const dancerSpacing = 1.5 // Distancia entre bailarines en la misma fila
-const startX = -(dancersPerRow - 1) * dancerSpacing / 2 // Posición inicial X
+// Espaciado entre bailarines (aumentado)
+let rowSpacing = 3.5 // Distancia entre filas (aumentado de 2.5)
+let dancerSpacing = 2.5 // Distancia entre bailarines en la misma fila (aumentado de 1.5)
+let startX = -(dancersPerRow - 1) * dancerSpacing / 2 // Posición inicial X
 
 // Crear bailarines en 3 filas
 for (let row = 0; row < rows; row++) {
@@ -794,6 +804,8 @@ for (let row = 0; row < rows; row++) {
     // Todos los bailarines tienen la misma fase inicial para estar sincronizados
     dancer.userData.phase = 0
     dancer.userData.speed = 1.0 // Misma velocidad para todos
+    dancer.userData.baseX = x // Guardar posición base X
+    dancer.userData.baseZ = z // Guardar posición base Z
     
     dancers.push(dancer)
     scene.add(dancer)
@@ -811,52 +823,73 @@ scene.add(player)
 // Inicializar HUD
 updateHUD()
 
-// Controles del jugador con WASD
+// Controles del jugador con WASD (step-based)
 const playerVelocity = new THREE.Vector3()
 const playerSpeed = 0.2
 const keys = {}
+const stepQueue = [] // Cola de pasos pendientes
+let currentSteps = { w: 0, s: 0, a: 0, d: 0 } // Contador de pasos por dirección
+const stepsPerDirection = 2 // Cada dirección requiere 2 pasos
 
 window.addEventListener('keydown', (e) => {
-  keys[e.key.toLowerCase()] = true
+  const key = e.key.toLowerCase()
+  if (!keys[key] && (key === 'w' || key === 's' || key === 'a' || key === 'd')) {
+    keys[key] = true
+    currentSteps[key]++
+    
+    // Si se completan 2 pasos en una dirección, agregar movimiento
+    if (currentSteps[key] >= stepsPerDirection) {
+      stepQueue.push(key)
+      currentSteps[key] = 0 // Resetear contador
+    }
+  }
 })
 
 window.addEventListener('keyup', (e) => {
   keys[e.key.toLowerCase()] = false
 })
 
-// Actualizar movimiento del jugador con WASD
+// Actualizar movimiento del jugador con WASD (step-based)
 const updatePlayerMovement = (delta) => {
   if (gameState.gameOver) return
   
-  playerVelocity.set(0, 0, 0)
-  
-  // Controles WASD
-  if (keys['w']) playerVelocity.z -= 1
-  if (keys['s']) playerVelocity.z += 1
-  if (keys['a']) playerVelocity.x -= 1
-  if (keys['d']) playerVelocity.x += 1
-  
-  // Normalizar velocidad diagonal
-  if (playerVelocity.length() > 0) {
-    playerVelocity.normalize()
-    playerVelocity.multiplyScalar(playerSpeed)
+  // Procesar pasos de la cola
+  if (stepQueue.length > 0) {
+    const direction = stepQueue.shift()
+    const stepDistance = 0.5 // Distancia de cada paso
     
-    // Calcular nueva posición
-    const newX = player.position.x + playerVelocity.x * delta * 60
-    const newZ = player.position.z + playerVelocity.z * delta * 60
+    let newX = player.position.x
+    let newZ = player.position.z
+    
+    // Aplicar movimiento según la dirección
+    switch (direction) {
+      case 'w':
+        newZ -= stepDistance
+        break
+      case 's':
+        newZ += stepDistance
+        break
+      case 'a':
+        newX -= stepDistance
+        break
+      case 'd':
+        newX += stepDistance
+        break
+    }
     
     // Limitar movimiento dentro de la pista de baile
     const distanceFromCenter = Math.sqrt(newX * newX + newZ * newZ)
     const maxDistance = danceFloorSize / 2 - 0.5
     
     if (distanceFromCenter < maxDistance) {
+      // Rotar hacia la dirección de movimiento antes de mover
+      if (direction === 'w') player.rotation.y = 0
+      else if (direction === 's') player.rotation.y = Math.PI
+      else if (direction === 'a') player.rotation.y = Math.PI / 2
+      else if (direction === 'd') player.rotation.y = -Math.PI / 2
+      
       player.position.x = newX
       player.position.z = newZ
-      
-      // Rotar hacia la dirección de movimiento
-      if (playerVelocity.length() > 0) {
-        player.rotation.y = Math.atan2(playerVelocity.x, -playerVelocity.z)
-      }
     }
   }
 }
@@ -911,13 +944,7 @@ const animateSynchronizedDance = (dancer, time, delta, isPlayer = false) => {
     const baseX = dancer.userData.baseX || dancer.position.x
     const baseZ = dancer.userData.baseZ || dancer.position.z
     
-    // Guardar posición base si no existe
-    if (!dancer.userData.baseX) {
-      dancer.userData.baseX = baseX
-      dancer.userData.baseZ = baseZ
-    }
-    
-    // Movimiento lateral pequeño durante el baile
+    // Todos los bailarines se mueven igual (sin variación)
     const sideMovement = Math.sin(danceTime * 1.3) * 0.2
     dancer.position.x = baseX + sideMovement
     dancer.position.z = baseZ + Math.cos(danceTime * 1.1) * 0.15
@@ -1083,3 +1110,41 @@ const handleResize = () => {
 }
 
 window.addEventListener('resize', handleResize)
+
+// Control de espaciado entre bailarines
+const spacingSlider = document.getElementById('dancer-spacing')
+const spacingValue = document.getElementById('spacing-value')
+
+spacingSlider.addEventListener('input', (e) => {
+  const newSpacing = parseFloat(e.target.value)
+  spacingValue.textContent = newSpacing.toFixed(1)
+  dancerSpacing = newSpacing
+  
+  // Actualizar posiciones de todos los bailarines
+  dancers.forEach((dancer, index) => {
+    const row = Math.floor(index / dancersPerRow)
+    const col = index % dancersPerRow
+    const newX = startX + col * dancerSpacing
+    const newZ = (row - 1) * rowSpacing
+    
+    dancer.userData.baseX = newX
+    dancer.userData.baseZ = newZ
+    dancer.position.x = newX
+    dancer.position.z = newZ
+  })
+  
+  // Actualizar posición del jugador
+  const playerCol = 4.5
+  const playerRow = 1
+  startX = -(dancersPerRow - 1) * dancerSpacing / 2
+  player.position.x = startX + playerCol * dancerSpacing
+  player.position.z = (playerRow - 1) * rowSpacing
+})
+
+// Botón para cerrar instrucciones
+const closeInstructionsBtn = document.getElementById('close-instructions')
+const instructionsDiv = document.getElementById('instructions')
+
+closeInstructionsBtn.addEventListener('click', () => {
+  instructionsDiv.style.display = 'none'
+})
