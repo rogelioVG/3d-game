@@ -14,7 +14,7 @@ app.innerHTML = `
     <div class="game-stats">
       <div class="stat">
         <span class="stat-label">Vidas:</span>
-        <span class="stat-value" id="lives">3</span>
+        <span class="stat-value" id="lives">6</span>
       </div>
       <div class="stat">
         <span class="stat-label">Ritmo:</span>
@@ -25,9 +25,9 @@ app.innerHTML = `
         <span class="stat-value" id="score">0</span>
       </div>
     </div>
-    <p data-tip>El payaso del rodeo baila automáticamente en cruz: dos pasos en cada dirección y un giro al completar la cruz.</p>
+    <p data-tip>¡Baila al mismo ritmo que los demás! Usa WASD para moverte y evita que te pisen.</p>
     <ul class="actions">
-      <li><strong>Baile en Cruz</strong> Automático</li>
+      <li><strong>W/A/S/D</strong> Mover jugador</li>
       <li><strong>Mouse</strong> Rotar cámara</li>
       <li><strong>Rueda</strong> Acercar/Alejar</li>
     </ul>
@@ -570,7 +570,7 @@ flowerPositions.forEach(([x, z]) => {
 
 // Estado del juego
 let gameState = {
-  lives: 3,
+  lives: 6,
   score: 0,
   rhythm: 0,
   gameOver: false
@@ -763,57 +763,57 @@ const createDancer = (age = 'adult', skinTone = 0xffdbac, clothingColor = 0x4a90
   return dancerGroup
 }
 
-// Crear 30 bailarines diversos
+// Crear 30 bailarines organizados en 3 filas de 10
 const dancers = []
-const dancerCount = 30
+const rows = 3
+const dancersPerRow = 10
 const skinTones = [0xffdbac, 0xf4c2a1, 0xd4a574, 0x8d5524, 0x654321]
 const clothingColors = [0x4a90e2, 0xe24a4a, 0x4ae24a, 0xe2e24a, 0xe24ae2, 0x4ae2e2]
 const ages = ['child', 'adult', 'elder']
 
-for (let i = 0; i < dancerCount; i++) {
-  const age = ages[Math.floor(Math.random() * ages.length)]
-  const skinTone = skinTones[Math.floor(Math.random() * skinTones.length)]
-  const clothingColor = clothingColors[Math.floor(Math.random() * clothingColors.length)]
-  
-  const dancer = createDancer(age, skinTone, clothingColor)
-  
-  // Posicionar inicialmente en círculo alrededor de la pista
-  const angle = (i / dancerCount) * Math.PI * 2
-  dancer.position.set(
-    Math.cos(angle) * dancer.userData.baseRadius,
-    0,
-    Math.sin(angle) * dancer.userData.baseRadius
-  )
-  
-  dancers.push(dancer)
-  scene.add(dancer)
+// Espaciado entre bailarines
+const rowSpacing = 2.5 // Distancia entre filas
+const dancerSpacing = 1.5 // Distancia entre bailarines en la misma fila
+const startX = -(dancersPerRow - 1) * dancerSpacing / 2 // Posición inicial X
+
+// Crear bailarines en 3 filas
+for (let row = 0; row < rows; row++) {
+  for (let col = 0; col < dancersPerRow; col++) {
+    const age = ages[Math.floor(Math.random() * ages.length)]
+    const skinTone = skinTones[Math.floor(Math.random() * skinTones.length)]
+    const clothingColor = clothingColors[Math.floor(Math.random() * clothingColors.length)]
+    
+    const dancer = createDancer(age, skinTone, clothingColor)
+    
+    // Posicionar en fila
+    const x = startX + col * dancerSpacing
+    const z = (row - 1) * rowSpacing // Fila 0: arriba, Fila 1: medio, Fila 2: abajo
+    
+    dancer.position.set(x, 0, z)
+    
+    // Todos los bailarines tienen la misma fase inicial para estar sincronizados
+    dancer.userData.phase = 0
+    dancer.userData.speed = 1.0 // Misma velocidad para todos
+    
+    dancers.push(dancer)
+    scene.add(dancer)
+  }
 }
 
-// Crear jugador
+// Crear jugador en la fila del medio (posición central)
 const player = createPlayer()
-player.position.set(0, 0, 0)
-// Rotación inicial hacia arriba (norte)
-player.rotation.y = -Math.PI / 2
+const playerCol = 4.5 // Posición central en la fila (entre posición 4 y 5)
+const playerRow = 1 // Fila del medio (0=arriba, 1=medio, 2=abajo)
+player.position.set(startX + playerCol * dancerSpacing, 0, (playerRow - 1) * rowSpacing)
+player.rotation.y = 0
 scene.add(player)
-
-// Estado del baile en cruz del payaso del rodeo
-const crossDanceState = {
-  currentDirection: 0, // 0: arriba, 1: derecha, 2: abajo, 3: izquierda
-  stepsInDirection: 0, // Contador de pasos en la dirección actual
-  stepSize: 0.3, // Tamaño de cada paso
-  stepsPerDirection: 2, // Dos pasos en cada dirección
-  isTurning: false, // Si está girando
-  turnProgress: 0, // Progreso del giro (0 a 1)
-  turnDuration: 0.5, // Duración del giro en segundos
-  basePosition: new THREE.Vector3(0, 0, 0) // Posición base del baile
-}
 
 // Inicializar HUD
 updateHUD()
 
-// Controles del jugador (deshabilitados para el baile automático en cruz)
+// Controles del jugador con WASD
 const playerVelocity = new THREE.Vector3()
-const playerSpeed = 0.15
+const playerSpeed = 0.2
 const keys = {}
 
 window.addEventListener('keydown', (e) => {
@@ -824,191 +824,166 @@ window.addEventListener('keyup', (e) => {
   keys[e.key.toLowerCase()] = false
 })
 
-// Actualizar movimiento del payaso en patrón de cruz
-const updateCrossDanceMovement = (delta) => {
-  const { currentDirection, stepSize, stepsPerDirection, isTurning, turnProgress, turnDuration, basePosition } = crossDanceState
+// Actualizar movimiento del jugador con WASD
+const updatePlayerMovement = (delta) => {
+  if (gameState.gameOver) return
   
-  if (isTurning) {
-    // Está girando
-    crossDanceState.turnProgress += delta / turnDuration
+  playerVelocity.set(0, 0, 0)
+  
+  // Controles WASD
+  if (keys['w']) playerVelocity.z -= 1
+  if (keys['s']) playerVelocity.z += 1
+  if (keys['a']) playerVelocity.x -= 1
+  if (keys['d']) playerVelocity.x += 1
+  
+  // Normalizar velocidad diagonal
+  if (playerVelocity.length() > 0) {
+    playerVelocity.normalize()
+    playerVelocity.multiplyScalar(playerSpeed)
     
-    if (crossDanceState.turnProgress >= 1) {
-      // Terminó el giro
-      crossDanceState.isTurning = false
-      crossDanceState.turnProgress = 0
-      crossDanceState.currentDirection = (crossDanceState.currentDirection + 1) % 4
-      crossDanceState.stepsInDirection = 0
-      
-      // Actualizar posición base para el nuevo movimiento
-      crossDanceState.basePosition.set(player.position.x, 0, player.position.z)
-      
-      // Rotar el payaso hacia la nueva dirección
-      const targetRotation = (crossDanceState.currentDirection * Math.PI / 2) - Math.PI / 2
-      player.rotation.y = targetRotation
-    } else {
-      // Interpolar la rotación durante el giro (90 grados)
-      const prevDir = (crossDanceState.currentDirection - 1 + 4) % 4
-      const startRotation = (prevDir * Math.PI / 2) - Math.PI / 2
-      const endRotation = (crossDanceState.currentDirection * Math.PI / 2) - Math.PI / 2
-      
-      // Calcular la diferencia de rotación más corta
-      let rotationDiff = endRotation - startRotation
-      if (rotationDiff > Math.PI) rotationDiff -= Math.PI * 2
-      if (rotationDiff < -Math.PI) rotationDiff += Math.PI * 2
-      
-      player.rotation.y = startRotation + rotationDiff * crossDanceState.turnProgress
-    }
-  } else {
-    // Está moviéndose en la dirección actual
-    const directions = [
-      { x: 0, z: -1, rotation: -Math.PI / 2 }, // Arriba (norte)
-      { x: 1, z: 0, rotation: 0 }, // Derecha (este)
-      { x: 0, z: 1, rotation: Math.PI / 2 }, // Abajo (sur)
-      { x: -1, z: 0, rotation: Math.PI } // Izquierda (oeste)
-    ]
+    // Calcular nueva posición
+    const newX = player.position.x + playerVelocity.x * delta * 60
+    const newZ = player.position.z + playerVelocity.z * delta * 60
     
-    const dir = directions[currentDirection]
-    
-    // Mover un paso
-    const moveSpeed = stepSize * delta * 4 // Velocidad de movimiento
-    const newX = player.position.x + dir.x * moveSpeed
-    const newZ = player.position.z + dir.z * moveSpeed
-    
-    // Calcular distancia desde la posición base
-    const distanceFromBase = Math.sqrt(
-      Math.pow(newX - basePosition.x, 2) + 
-      Math.pow(newZ - basePosition.z, 2)
-    )
-    
-    // Limitar movimiento dentro de la pista
+    // Limitar movimiento dentro de la pista de baile
     const distanceFromCenter = Math.sqrt(newX * newX + newZ * newZ)
     const maxDistance = danceFloorSize / 2 - 0.5
     
-    if (distanceFromCenter < maxDistance && distanceFromBase < stepSize * stepsPerDirection) {
-      // Puede moverse
+    if (distanceFromCenter < maxDistance) {
       player.position.x = newX
       player.position.z = newZ
       
-      // Si completó dos pasos en esta dirección, comenzar giro
-      if (distanceFromBase >= stepSize * stepsPerDirection) {
-        // Ajustar posición final exacta
-        const totalDistance = stepSize * stepsPerDirection
-        player.position.x = basePosition.x + dir.x * totalDistance
-        player.position.z = basePosition.z + dir.z * totalDistance
-        
-        // Comenzar giro
-        crossDanceState.isTurning = true
-        crossDanceState.turnProgress = 0
+      // Rotar hacia la dirección de movimiento
+      if (playerVelocity.length() > 0) {
+        player.rotation.y = Math.atan2(playerVelocity.x, -playerVelocity.z)
       }
-    } else {
-      // Si llegó al límite de la pista o completó los pasos, cambiar de dirección
-      if (distanceFromBase >= stepSize * stepsPerDirection || distanceFromCenter >= maxDistance) {
-        // Ajustar posición si es necesario
-        if (distanceFromCenter >= maxDistance) {
-          // Mantener dentro del límite
-          const angle = Math.atan2(player.position.z, player.position.x)
-          player.position.x = Math.cos(angle) * maxDistance
-          player.position.z = Math.sin(angle) * maxDistance
-        }
-        
-        crossDanceState.isTurning = true
-        crossDanceState.turnProgress = 0
-        crossDanceState.basePosition.set(player.position.x, 0, player.position.z)
-      }
-    }
-    
-    // Rotar hacia la dirección de movimiento (solo si no está girando)
-    if (!isTurning) {
-      player.rotation.y = dir.rotation
     }
   }
 }
 
-// Actualizar movimiento del jugador (mantenido por compatibilidad pero no usado)
-const updatePlayerMovement = (delta) => {
-  // El movimiento ahora es automático con el baile en cruz
-  // Los controles manuales están deshabilitados
-}
+// Ritmo global sincronizado para todos los bailarines
+let globalRhythmTime = 0
+const rhythmSpeed = 1.5 // Velocidad del ritmo
 
-// Animación del baile del payaso del rodeo
-const animateRodeoClownDance = (dancer, time, delta, isPlayer = false) => {
-  const { leftArm, rightArm, leftLeg, rightLeg, body, phase, speed, moveAngle, moveSpeed, baseRadius } = dancer.userData
+// Animación del baile sincronizado
+const animateSynchronizedDance = (dancer, time, delta, isPlayer = false) => {
+  const { leftArm, rightArm, leftLeg, rightLeg, body, phase } = dancer.userData
   
-  // Ritmo del baile (más rápido para el payaso del rodeo)
-  const danceTime = time * speed * 2 + phase
+  // Todos los bailarines usan el mismo tiempo de ritmo para estar sincronizados
+  const danceTime = globalRhythmTime + phase
   
-  // Movimiento de brazos (como payaso del rodeo - movimientos amplios)
+  // Movimiento de brazos sincronizado
   if (leftArm && rightArm) {
-    leftArm.rotation.x = Math.sin(danceTime) * 0.8
-    leftArm.rotation.z = Math.sin(danceTime * 1.2) * 0.5
-    rightArm.rotation.x = -Math.sin(danceTime) * 0.8
-    rightArm.rotation.z = -Math.sin(danceTime * 1.2) * 0.5
+    leftArm.rotation.x = Math.sin(danceTime) * 0.6
+    leftArm.rotation.z = Math.sin(danceTime * 1.1) * 0.4
+    rightArm.rotation.x = -Math.sin(danceTime) * 0.6
+    rightArm.rotation.z = -Math.sin(danceTime * 1.1) * 0.4
   }
   
-  // Movimiento de piernas (pasos de baile)
+  // Movimiento de piernas sincronizado (pasos de baile)
   if (leftLeg && rightLeg) {
-    leftLeg.rotation.x = Math.sin(danceTime) * 0.3
-    rightLeg.rotation.x = -Math.sin(danceTime) * 0.3
+    leftLeg.rotation.x = Math.sin(danceTime) * 0.4
+    rightLeg.rotation.x = -Math.sin(danceTime) * 0.4
     
-    // Levantamiento alternado de piernas
-    leftLeg.position.y = Math.max(0, Math.sin(danceTime) * 0.1)
-    rightLeg.position.y = Math.max(0, -Math.sin(danceTime) * 0.1)
+    // Levantamiento alternado de piernas (esto es lo que puede pisar al jugador)
+    const leftLegLift = Math.max(0, Math.sin(danceTime) * 0.15)
+    const rightLegLift = Math.max(0, -Math.sin(danceTime) * 0.15)
+    leftLeg.position.y = leftLegLift
+    rightLeg.position.y = rightLegLift
+    
+    // Guardar el estado de levantamiento para detección de colisiones
+    // Una pierna está pisando cuando NO está levantada (y < 0.05)
+    dancer.userData.leftLegLifted = leftLegLift > 0.05
+    dancer.userData.rightLegLifted = rightLegLift > 0.05
   }
   
   // Movimiento del cuerpo (balanceo)
   if (body) {
-    body.rotation.z = Math.sin(danceTime * 0.8) * 0.1
-    body.rotation.x = Math.sin(danceTime * 0.6) * 0.05
+    body.rotation.z = Math.sin(danceTime * 0.9) * 0.08
+    body.rotation.x = Math.sin(danceTime * 0.7) * 0.04
   }
   
-  // Salto ocasional (característico del payaso del rodeo)
-  if (Math.sin(danceTime * 0.5) > 0.8) {
-    dancer.position.y = Math.sin(danceTime * 2) * 0.1
-  } else {
-    dancer.position.y = 0
-  }
+  // Movimiento vertical sutil (pasos)
+  dancer.position.y = Math.abs(Math.sin(danceTime)) * 0.05
   
-  // Movimiento circular alrededor de la pista (solo para NPCs)
+  // Los bailarines se mueven ligeramente en sus posiciones durante el baile
   if (!isPlayer) {
-    // Cambiar dirección ocasionalmente
-    if (Math.random() < 0.001) {
-      dancer.userData.moveAngle += Math.PI / 2 + (Math.random() - 0.5) * Math.PI / 4
+    const baseX = dancer.userData.baseX || dancer.position.x
+    const baseZ = dancer.userData.baseZ || dancer.position.z
+    
+    // Guardar posición base si no existe
+    if (!dancer.userData.baseX) {
+      dancer.userData.baseX = baseX
+      dancer.userData.baseZ = baseZ
     }
     
-    // Actualizar ángulo de movimiento
-    dancer.userData.moveAngle += moveSpeed * delta * 60 // Normalizado a 60fps
-    
-    // Mover en círculo con variación de radio
-    const radius = baseRadius + Math.sin(time * 0.5 + phase) * 1.5
-    const maxRadius = danceFloorSize / 2 - 0.8
-    const clampedRadius = Math.min(radius, maxRadius)
-    
-    dancer.position.x = Math.cos(dancer.userData.moveAngle) * clampedRadius
-    dancer.position.z = Math.sin(dancer.userData.moveAngle) * clampedRadius
-    
-    // Rotar hacia la dirección del movimiento
-    dancer.rotation.y = dancer.userData.moveAngle + Math.PI / 2
+    // Movimiento lateral pequeño durante el baile
+    const sideMovement = Math.sin(danceTime * 1.3) * 0.2
+    dancer.position.x = baseX + sideMovement
+    dancer.position.z = baseZ + Math.cos(danceTime * 1.1) * 0.15
   }
 }
 
 // Detección de colisiones (pisadas)
 const checkCollisions = () => {
-  const playerRadius = 0.5
-  const dancerRadius = 0.4
+  if (gameState.gameOver) return
+  
+  const playerRadius = 0.4
+  const dancerRadius = 0.35
+  const stepRadius = 0.25 // Radio de la "pisada" cuando la pierna está abajo
   
   dancers.forEach((dancer) => {
     const distance = player.position.distanceTo(dancer.position)
     
+    // Verificar si hay colisión general
     if (distance < playerRadius + dancerRadius) {
-      // Colisión detectada - perder vida
-      if (!dancer.userData.hitCooldown || dancer.userData.hitCooldown < Date.now()) {
-        gameState.lives--
-        dancer.userData.hitCooldown = Date.now() + 1000 // Cooldown de 1 segundo
-        updateHUD()
+      // Verificar si el bailarín está pisando (pierna abajo)
+      const isStepping = !dancer.userData.leftLegLifted || !dancer.userData.rightLegLifted
+      
+      if (isStepping) {
+        // Calcular distancia a las piernas del bailarín
+        const leftLegPos = new THREE.Vector3(
+          dancer.position.x - 0.1,
+          dancer.position.y,
+          dancer.position.z
+        )
+        const rightLegPos = new THREE.Vector3(
+          dancer.position.x + 0.1,
+          dancer.position.y,
+          dancer.position.z
+        )
         
-        if (gameState.lives <= 0) {
-          gameState.gameOver = true
-          document.querySelector('[data-status]').textContent = '¡Game Over! Presiona F5 para reiniciar'
+        const distToLeftLeg = player.position.distanceTo(leftLegPos)
+        const distToRightLeg = player.position.distanceTo(rightLegPos)
+        
+        // Si el jugador está cerca de una pierna que está pisando
+        if ((distToLeftLeg < stepRadius && !dancer.userData.leftLegLifted) ||
+            (distToRightLeg < stepRadius && !dancer.userData.rightLegLifted)) {
+          
+          // Colisión detectada - perder vida
+          if (!dancer.userData.hitCooldown || dancer.userData.hitCooldown < Date.now()) {
+            gameState.lives--
+            dancer.userData.hitCooldown = Date.now() + 1000 // Cooldown de 1 segundo
+            updateHUD()
+            
+            // Feedback visual
+            dancer.userData.body.material.emissive.setHex(0xff0000)
+            dancer.userData.body.material.emissiveIntensity = 0.5
+            setTimeout(() => {
+              dancer.userData.body.material.emissive.setHex(0x000000)
+              dancer.userData.body.material.emissiveIntensity = 0
+            }, 200)
+            
+            if (gameState.lives <= 0) {
+              gameState.gameOver = true
+              document.querySelector('[data-status]').textContent = '¡Game Over! Presiona F5 para reiniciar'
+            } else {
+              document.querySelector('[data-status]').textContent = `¡Te pisaron! Vidas restantes: ${gameState.lives}`
+              setTimeout(() => {
+                document.querySelector('[data-status]').textContent = '¡Baila al mismo ritmo!'
+              }, 2000)
+            }
+          }
         }
       }
     }
@@ -1019,25 +994,27 @@ const checkCollisions = () => {
 const updateRhythm = (time) => {
   if (gameState.gameOver) return
   
+  // Actualizar tiempo de ritmo global
+  globalRhythmTime = time * rhythmSpeed
+  
   // Calcular qué tan sincronizado está el jugador con los demás
-  let syncCount = 0
-  const playerPhase = time * 2 % (Math.PI * 2)
+  // El jugador está sincronizado si se mueve al mismo ritmo
+  const playerMovement = playerVelocity.length()
+  const rhythmPhase = Math.sin(globalRhythmTime)
   
-  dancers.forEach((dancer) => {
-    const dancerPhase = (time * dancer.userData.speed * 2 + dancer.userData.phase) % (Math.PI * 2)
-    const phaseDiff = Math.abs(playerPhase - dancerPhase)
-    const normalizedDiff = Math.min(phaseDiff, Math.PI * 2 - phaseDiff) / Math.PI
-    
-    if (normalizedDiff < 0.3) { // Dentro del 30% de diferencia de fase
-      syncCount++
-    }
-  })
+  // Si el jugador se está moviendo durante el ritmo correcto
+  let syncScore = 0
+  if (playerMovement > 0) {
+    // Verificar si el movimiento coincide con el ritmo
+    const movementPhase = Math.abs(rhythmPhase)
+    syncScore = Math.min(1, movementPhase * 0.8 + 0.2) // Bonus por moverse durante el ritmo
+  }
   
-  gameState.rhythm = (syncCount / dancers.length) * 100
+  gameState.rhythm = syncScore * 100
   
-  // Aumentar puntuación si está sincronizado
+  // Aumentar puntuación si está sincronizado y no le pisan
   if (gameState.rhythm > 50) {
-    gameState.score += 0.1
+    gameState.score += 0.05
   }
   
   updateHUD()
@@ -1071,15 +1048,15 @@ const animate = () => {
   requestAnimationFrame(animate)
   
   if (!gameState.gameOver) {
-    // Actualizar movimiento del payaso en patrón de cruz
-    updateCrossDanceMovement(delta)
+    // Actualizar movimiento del jugador con WASD
+    updatePlayerMovement(delta)
     
-    // Animar baile del jugador
-    animateRodeoClownDance(player, time, delta, true)
+    // Animar baile del jugador (sincronizado con el ritmo)
+    animateSynchronizedDance(player, time, delta, true)
     
-    // Animar todos los bailarines
+    // Animar todos los bailarines (sincronizados)
     dancers.forEach((dancer) => {
-      animateRodeoClownDance(dancer, time, delta, false)
+      animateSynchronizedDance(dancer, time, delta, false)
     })
     
     // Verificar colisiones
