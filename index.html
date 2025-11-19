@@ -158,6 +158,150 @@
             top: 50%;
             transform: translateY(-50%);
         }
+
+        /* Mobile Controls - Portrait Mode Only */
+        #mobileControls {
+            display: none;
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        @media (orientation: portrait) {
+            #mobileControls {
+                display: flex;
+            }
+        }
+
+        /* Touch Look Area - Full screen for camera control */
+        #touchLookArea {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            z-index: 1;
+            pointer-events: auto;
+            display: none;
+        }
+
+        /* Joystick */
+        #joystickContainer {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            width: 120px;
+            height: 120px;
+            pointer-events: auto;
+            z-index: 10;
+        }
+
+        #joystickBase {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.5);
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            backdrop-filter: blur(10px);
+        }
+
+        #joystickStick {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: rgba(255, 107, 157, 0.8);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            transform: translate(-50%, -50%);
+            transition: transform 0.1s ease-out;
+            box-shadow: 0 0 15px rgba(255, 107, 157, 0.5);
+        }
+
+        /* Mobile Action Buttons */
+        #mobileShootButton,
+        #mobileJumpButton {
+            position: absolute;
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            border: 3px solid rgba(255, 255, 255, 0.5);
+            background: rgba(255, 107, 157, 0.8);
+            color: white;
+            font-size: 30px;
+            cursor: pointer;
+            pointer-events: auto;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 0 20px rgba(255, 107, 157, 0.6);
+            transition: transform 0.1s, background 0.1s;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        #mobileShootButton:active,
+        #mobileJumpButton:active {
+            transform: scale(0.9);
+            background: rgba(255, 107, 157, 1);
+        }
+
+        #mobileShootButton {
+            bottom: 30px;
+            right: 30px;
+        }
+
+        #mobileJumpButton {
+            bottom: 120px;
+            right: 30px;
+            background: rgba(78, 205, 196, 0.8);
+            box-shadow: 0 0 20px rgba(78, 205, 196, 0.6);
+        }
+
+        #mobileJumpButton:active {
+            background: rgba(78, 205, 196, 1);
+        }
+
+        /* Hide mobile controls on desktop/landscape */
+        @media (orientation: landscape) {
+            #mobileControls {
+                display: none !important;
+            }
+            #touchLookArea {
+                display: none !important;
+            }
+        }
+
+        /* Adjust HUD for mobile */
+        @media (orientation: portrait) and (max-width: 768px) {
+            #hud {
+                font-size: 12px;
+                padding: 10px;
+                top: 10px;
+                left: 10px;
+            }
+
+            #stats {
+                font-size: 12px;
+                padding: 10px;
+                top: 10px;
+                right: 10px;
+            }
+
+            #healthBar {
+                width: 150px;
+            }
+        }
     </style>
 </head>
 <body>

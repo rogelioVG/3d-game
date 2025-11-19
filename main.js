@@ -12,10 +12,18 @@ const gameState = {
         health: 100
     },
     camera: {
-        distance: 8,
-        height: 3,
+        height: 1.6, // Eye level for first-person
         rotationY: 0,
-        rotationX: 0.3
+        rotationX: 0
+    },
+    mobile: {
+        isPortrait: false,
+        touchLookActive: false,
+        touchLookStart: { x: 0, y: 0 },
+        touchLookCurrent: { x: 0, y: 0 },
+        joystickActive: false,
+        joystickCenter: { x: 0, y: 0 },
+        joystickCurrent: { x: 0, y: 0 }
     },
     keys: {},
     mouse: { x: 0, y: 0 },
@@ -202,9 +210,11 @@ function shootPaint() {
     
     shootCooldown = 1 / shootRate;
     
-    const raycaster = new THREE.Raycaster();
+    // Shoot from camera position (first-person)
     const direction = new THREE.Vector3();
-    camera.getWorldDirection(direction);
+    direction.x = Math.sin(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX);
+    direction.y = Math.sin(gameState.camera.rotationX);
+    direction.z = Math.cos(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX);
     
     const projectileGeometry = new THREE.SphereGeometry(0.15, 8, 8);
     const projectileMaterial = new THREE.MeshStandardMaterial({
@@ -214,8 +224,8 @@ function shootPaint() {
     });
     const projectile = new THREE.Mesh(projectileGeometry, projectileMaterial);
     
-    const startPos = player.position.clone();
-    startPos.y += 1;
+    // Start from camera position
+    const startPos = camera.position.clone();
     projectile.position.copy(startPos);
     
     const velocity = direction.clone().multiplyScalar(0.8);
@@ -449,8 +459,195 @@ document.addEventListener('mousemove', (e) => {
     if (gameState.pointerLocked) {
         gameState.camera.rotationY -= e.movementX * 0.002;
         gameState.camera.rotationX -= e.movementY * 0.002;
-        gameState.camera.rotationX = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, gameState.camera.rotationX));
+        gameState.camera.rotationX = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, gameState.camera.rotationX));
     }
+});
+
+// Mobile touch controls
+function checkMobileOrientation() {
+    const isPortrait = window.innerHeight > window.innerWidth;
+    gameState.mobile.isPortrait = isPortrait;
+    
+    const mobileControls = document.getElementById('mobileControls');
+    if (mobileControls) {
+        mobileControls.style.display = (isPortrait && gameState.gameStarted) ? 'flex' : 'none';
+    }
+    
+    const touchLookArea = document.getElementById('touchLookArea');
+    if (touchLookArea) {
+        touchLookArea.style.display = (isPortrait && gameState.gameStarted) ? 'block' : 'none';
+    }
+}
+
+// Joystick for movement
+const joystickContainer = document.createElement('div');
+joystickContainer.id = 'joystickContainer';
+joystickContainer.innerHTML = `
+    <div id="joystickBase"></div>
+    <div id="joystickStick"></div>
+`;
+
+joystickContainer.addEventListener('touchstart', (e) => {
+    if (!gameState.mobile.isPortrait || !gameState.gameStarted) return;
+    const touch = e.touches[0];
+    const rect = joystickContainer.getBoundingClientRect();
+    gameState.mobile.joystickCenter.x = rect.left + rect.width / 2;
+    gameState.mobile.joystickCenter.y = rect.top + rect.height / 2;
+    gameState.mobile.joystickActive = true;
+    updateJoystickPosition(touch.clientX, touch.clientY);
+    e.preventDefault();
+});
+
+joystickContainer.addEventListener('touchmove', (e) => {
+    if (!gameState.mobile.joystickActive) return;
+    const touch = e.touches[0];
+    updateJoystickPosition(touch.clientX, touch.clientY);
+    e.preventDefault();
+});
+
+joystickContainer.addEventListener('touchend', (e) => {
+    gameState.mobile.joystickActive = false;
+    const stick = document.getElementById('joystickStick');
+    if (stick) {
+        stick.style.transform = 'translate(-50%, -50%)';
+    }
+    e.preventDefault();
+});
+
+function updateJoystickPosition(x, y) {
+    const stick = document.getElementById('joystickStick');
+    if (!stick) return;
+    
+    const rect = joystickContainer.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    
+    const deltaX = x - centerX;
+    const deltaY = y - centerY;
+    const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+    const maxDistance = rect.width / 2 - 20;
+    
+    const clampedDistance = Math.min(distance, maxDistance);
+    const angle = Math.atan2(deltaY, deltaX);
+    
+    const finalX = Math.cos(angle) * clampedDistance;
+    const finalY = Math.sin(angle) * clampedDistance;
+    
+    stick.style.transform = `translate(calc(-50% + ${finalX}px), calc(-50% + ${finalY}px))`;
+    
+    gameState.mobile.joystickCurrent.x = clampedDistance > 0 ? Math.cos(angle) : 0;
+    gameState.mobile.joystickCurrent.y = clampedDistance > 0 ? Math.sin(angle) : 0;
+}
+
+// Mobile shoot button
+const shootButton = document.createElement('button');
+shootButton.id = 'mobileShootButton';
+shootButton.textContent = '🔫';
+shootButton.addEventListener('touchstart', (e) => {
+    if (!gameState.mobile.isPortrait || !gameState.gameStarted) return;
+    isShooting = true;
+    e.preventDefault();
+});
+
+shootButton.addEventListener('touchend', (e) => {
+    isShooting = false;
+    e.preventDefault();
+});
+
+// Mobile jump button
+const jumpButton = document.createElement('button');
+jumpButton.id = 'mobileJumpButton';
+jumpButton.textContent = '⬆';
+jumpButton.addEventListener('touchstart', (e) => {
+    if (!gameState.mobile.isPortrait || !gameState.gameStarted) return;
+    if (gameState.player.onGround) {
+        gameState.player.velocity.y = gameState.player.jumpForce;
+        gameState.player.onGround = false;
+    }
+    e.preventDefault();
+});
+
+// Add mobile controls container
+const mobileControls = document.createElement('div');
+mobileControls.id = 'mobileControls';
+mobileControls.appendChild(joystickContainer);
+mobileControls.appendChild(shootButton);
+mobileControls.appendChild(jumpButton);
+document.body.appendChild(mobileControls);
+
+// Touch look (camera rotation)
+let touchLookId = null;
+const touchLookArea = document.createElement('div');
+touchLookArea.id = 'touchLookArea';
+touchLookArea.style.cssText = `
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    z-index: 1;
+    display: none;
+`;
+
+touchLookArea.addEventListener('touchstart', (e) => {
+    if (!gameState.mobile.isPortrait || !gameState.gameStarted) return;
+    // Don't interfere with joystick or buttons
+    const joystickRect = joystickContainer.getBoundingClientRect();
+    const shootRect = shootButton.getBoundingClientRect();
+    const jumpRect = jumpButton.getBoundingClientRect();
+    const touch = e.touches[0];
+    
+    // Check if touch is on a control
+    if ((touch.clientX >= joystickRect.left && touch.clientX <= joystickRect.right &&
+         touch.clientY >= joystickRect.top && touch.clientY <= joystickRect.bottom) ||
+        (touch.clientX >= shootRect.left && touch.clientX <= shootRect.right &&
+         touch.clientY >= shootRect.top && touch.clientY <= shootRect.bottom) ||
+        (touch.clientX >= jumpRect.left && touch.clientX <= jumpRect.right &&
+         touch.clientY >= jumpRect.top && touch.clientY <= jumpRect.bottom)) {
+        return;
+    }
+    
+    gameState.mobile.touchLookActive = true;
+    gameState.mobile.touchLookStart.x = touch.clientX;
+    gameState.mobile.touchLookStart.y = touch.clientY;
+    gameState.mobile.touchLookCurrent.x = touch.clientX;
+    gameState.mobile.touchLookCurrent.y = touch.clientY;
+    touchLookId = touch.identifier;
+    e.preventDefault();
+});
+
+touchLookArea.addEventListener('touchmove', (e) => {
+    if (!gameState.mobile.touchLookActive) return;
+    const touch = Array.from(e.touches).find(t => t.identifier === touchLookId);
+    if (!touch) return;
+    
+    const deltaX = touch.clientX - gameState.mobile.touchLookCurrent.x;
+    const deltaY = touch.clientY - gameState.mobile.touchLookCurrent.y;
+    
+    gameState.camera.rotationY -= deltaX * 0.003;
+    gameState.camera.rotationX -= deltaY * 0.003;
+    gameState.camera.rotationX = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, gameState.camera.rotationX));
+    
+    gameState.mobile.touchLookCurrent.x = touch.clientX;
+    gameState.mobile.touchLookCurrent.y = touch.clientY;
+    e.preventDefault();
+});
+
+touchLookArea.addEventListener('touchend', (e) => {
+    if (Array.from(e.changedTouches).some(t => t.identifier === touchLookId)) {
+        gameState.mobile.touchLookActive = false;
+        touchLookId = null;
+    }
+});
+
+document.body.appendChild(touchLookArea);
+
+// Check orientation on load and resize
+checkMobileOrientation();
+window.addEventListener('resize', checkMobileOrientation);
+window.addEventListener('orientationchange', () => {
+    setTimeout(checkMobileOrientation, 100);
 });
 
 // Collision detection
@@ -478,22 +675,27 @@ function checkCollisions() {
     }
 }
 
-// Update camera position
+// Update camera position (first-person)
 function updateCamera() {
-    const cameraOffset = new THREE.Vector3();
-    const distance = gameState.camera.distance;
-
-    cameraOffset.x = Math.sin(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX) * distance;
-    cameraOffset.y = Math.sin(gameState.camera.rotationX) * distance + gameState.camera.height;
-    cameraOffset.z = Math.cos(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX) * distance;
-
-    camera.position.copy(gameState.player.position).add(cameraOffset);
-    camera.lookAt(gameState.player.position);
+    // Position camera at player's eye level
+    camera.position.copy(gameState.player.position);
+    camera.position.y += gameState.camera.height;
+    
+    // Calculate look direction based on rotation
+    const direction = new THREE.Vector3();
+    direction.x = Math.sin(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX);
+    direction.y = Math.sin(gameState.camera.rotationX);
+    direction.z = Math.cos(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX);
+    
+    const lookAt = camera.position.clone().add(direction);
+    camera.lookAt(lookAt);
     
     // Update ground marker position
-    if (gameState.gameStarted && gameState.pointerLocked) {
+    if (gameState.gameStarted && (gameState.pointerLocked || gameState.mobile.isPortrait)) {
         const direction = new THREE.Vector3();
-        camera.getWorldDirection(direction);
+        direction.x = Math.sin(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX);
+        direction.y = Math.sin(gameState.camera.rotationX);
+        direction.z = Math.cos(gameState.camera.rotationY) * Math.cos(gameState.camera.rotationX);
         aimRaycaster.set(camera.position, direction);
         
         // Check intersection with ground and platforms
@@ -587,11 +789,18 @@ document.getElementById('startButton').addEventListener('click', () => {
     document.getElementById('startScreen').style.display = 'none';
     gameState.gameStarted = true;
     spawnEnemies(5);
-    renderer.domElement.requestPointerLock();
+    
+    // Request pointer lock for desktop, show mobile controls for mobile
+    if (!gameState.mobile.isPortrait) {
+        renderer.domElement.requestPointerLock();
+    }
+    
     const crosshair = document.getElementById('crosshair');
     if (crosshair) {
-        crosshair.style.display = 'block';
+        crosshair.style.display = (gameState.mobile.isPortrait || gameState.pointerLocked) ? 'block' : 'none';
     }
+    
+    checkMobileOrientation();
 });
 
 // Game loop
@@ -608,7 +817,7 @@ function animate() {
     const delta = clock.getDelta();
     
     // Shooting
-    if (isShooting && gameState.pointerLocked) {
+    if (isShooting && (gameState.pointerLocked || gameState.mobile.isPortrait)) {
         shootPaint();
     }
     if (shootCooldown > 0) {
@@ -618,10 +827,24 @@ function animate() {
     // Movement
     const moveDirection = new THREE.Vector3();
 
+    // Keyboard controls
     if (gameState.keys['KeyW']) moveDirection.z += 1;
     if (gameState.keys['KeyS']) moveDirection.z -= 1;
     if (gameState.keys['KeyA']) moveDirection.x -= 1;
     if (gameState.keys['KeyD']) moveDirection.x += 1;
+    
+    // Mobile joystick controls
+    if (gameState.mobile.joystickActive) {
+        const joystick = gameState.mobile.joystickCurrent;
+        const intensity = Math.sqrt(joystick.x * joystick.x + joystick.y * joystick.y);
+        if (intensity > 0) {
+            // Joystick gives direction relative to screen, convert to world space relative to camera
+            const joystickAngle = Math.atan2(joystick.y, joystick.x);
+            const worldAngle = joystickAngle + gameState.camera.rotationY - Math.PI / 2;
+            moveDirection.x += Math.cos(worldAngle) * intensity;
+            moveDirection.z += Math.sin(worldAngle) * intensity;
+        }
+    }
 
     if (moveDirection.length() > 0) {
         moveDirection.normalize();
