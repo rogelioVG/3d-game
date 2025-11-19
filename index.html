@@ -2,8 +2,10 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Splatoon-Style Shooter</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Paint Shooter FPS</title>
     <style>
         body {
             margin: 0;
@@ -158,6 +160,157 @@
             top: 50%;
             transform: translateY(-50%);
         }
+
+        /* Mobile Controls */
+        #mobileControls {
+            display: none;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .mobile-control {
+            position: absolute;
+            pointer-events: all;
+        }
+
+        /* Movement Joystick */
+        #movementJoystick {
+            bottom: 120px;
+            left: 30px;
+            width: 120px;
+            height: 120px;
+        }
+
+        #joystickBase {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.2);
+            border: 3px solid rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(10px);
+            position: relative;
+        }
+
+        #joystickKnob {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: rgba(255, 107, 157, 0.8);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            transition: transform 0.1s ease-out;
+            box-shadow: 0 4px 15px rgba(255, 107, 157, 0.5);
+        }
+
+        /* Camera Touch Area */
+        #cameraTouchArea {
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+        }
+
+        /* Shoot Button */
+        #shootButton {
+            bottom: 30px;
+            right: 30px;
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: rgba(255, 0, 0, 0.7);
+            border: 4px solid rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 6px 20px rgba(255, 0, 0, 0.4);
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        #shootButton:active {
+            transform: scale(0.9);
+            background: rgba(255, 0, 0, 0.9);
+        }
+
+        /* Jump Button */
+        #jumpButton {
+            bottom: 30px;
+            left: 30px;
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: rgba(78, 205, 196, 0.7);
+            border: 3px solid rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(78, 205, 196, 0.4);
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        #jumpButton:active {
+            transform: scale(0.9);
+            background: rgba(78, 205, 196, 0.9);
+        }
+
+        /* Mobile HUD adjustments */
+        @media (max-width: 768px) and (orientation: portrait) {
+            #mobileControls {
+                display: block;
+            }
+
+            #hud {
+                top: 10px;
+                left: 10px;
+                padding: 10px;
+                font-size: 12px;
+                max-width: 200px;
+            }
+
+            #hud h3 {
+                font-size: 14px;
+                margin-top: 0;
+            }
+
+            #hud ul {
+                font-size: 11px;
+                padding-left: 15px;
+            }
+
+            #stats {
+                top: 10px;
+                right: 10px;
+                padding: 10px;
+                font-size: 12px;
+            }
+
+            #healthBar {
+                width: 150px;
+                height: 15px;
+            }
+
+            #crosshair {
+                display: block !important;
+            }
+        }
     </style>
 </head>
 <body>
@@ -185,6 +338,18 @@
             </div>
         </div>
         <div id="crosshair"></div>
+        
+        <!-- Mobile Controls -->
+        <div id="mobileControls">
+            <div id="cameraTouchArea" class="mobile-control"></div>
+            <div id="movementJoystick" class="mobile-control">
+                <div id="joystickBase">
+                    <div id="joystickKnob"></div>
+                </div>
+            </div>
+            <div id="shootButton" class="mobile-control">🔫</div>
+            <div id="jumpButton" class="mobile-control">↑</div>
+        </div>
     </div>
     <script type="module" src="/main.js"></script>
 </body>

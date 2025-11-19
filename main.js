@@ -26,7 +26,8 @@ const gameState = {
     enemies: [],
     paintSplats: [],
     paintCoverage: 0,
-    gameStarted: false
+    gameStarted: false,
+    mobileJoystick: { x: 0, y: 0 }
 };
 
 // Player colors
@@ -441,7 +442,8 @@ document.addEventListener('pointerlockchange', () => {
     gameState.pointerLocked = document.pointerLockElement === renderer.domElement;
     const crosshair = document.getElementById('crosshair');
     if (crosshair) {
-        crosshair.style.display = (gameState.gameStarted && gameState.pointerLocked) ? 'block' : 'none';
+        const shouldShow = (gameState.gameStarted && (gameState.pointerLocked || isMobile));
+        crosshair.style.display = shouldShow ? 'block' : 'none';
     }
 });
 
@@ -452,6 +454,248 @@ document.addEventListener('mousemove', (e) => {
         gameState.camera.rotationX = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, gameState.camera.rotationX));
     }
 });
+
+// Mobile Controls - detect mobile devices
+function detectMobile() {
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || 
+           (window.innerWidth <= 768 && window.matchMedia('(orientation: portrait)').matches) ||
+           ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+}
+
+const isMobile = detectMobile();
+
+// Mobile control state
+const mobileControls = {
+    joystick: {
+        active: false,
+        startX: 0,
+        startY: 0,
+        currentX: 0,
+        currentY: 0,
+        baseElement: null,
+        knobElement: null,
+        baseRect: null
+    },
+    camera: {
+        active: false,
+        lastX: 0,
+        lastY: 0,
+        sensitivity: 0.003
+    },
+    shoot: false,
+    jump: false
+};
+
+// Initialize mobile controls
+function initMobileControls() {
+    if (!isMobile) return;
+
+    const joystickBase = document.getElementById('joystickBase');
+    const joystickKnob = document.getElementById('joystickKnob');
+    const movementJoystick = document.getElementById('movementJoystick');
+    const cameraTouchArea = document.getElementById('cameraTouchArea');
+    const shootButton = document.getElementById('shootButton');
+    const jumpButton = document.getElementById('jumpButton');
+
+    if (!joystickBase || !joystickKnob || !movementJoystick) return;
+
+    mobileControls.joystick.baseElement = joystickBase;
+    mobileControls.joystick.knobElement = joystickKnob;
+
+    // Movement Joystick
+    movementJoystick.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const touch = e.touches[0];
+        const rect = movementJoystick.getBoundingClientRect();
+        mobileControls.joystick.baseRect = rect;
+        mobileControls.joystick.startX = rect.left + rect.width / 2;
+        mobileControls.joystick.startY = rect.top + rect.height / 2;
+        mobileControls.joystick.currentX = touch.clientX;
+        mobileControls.joystick.currentY = touch.clientY;
+        mobileControls.joystick.active = true;
+        updateJoystick();
+    }, { passive: false });
+
+    movementJoystick.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (!mobileControls.joystick.active) return;
+        const touch = e.touches[0];
+        mobileControls.joystick.currentX = touch.clientX;
+        mobileControls.joystick.currentY = touch.clientY;
+        updateJoystick();
+    }, { passive: false });
+
+    movementJoystick.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        mobileControls.joystick.active = false;
+        resetJoystick();
+    }, { passive: false });
+
+    movementJoystick.addEventListener('touchcancel', (e) => {
+        e.preventDefault();
+        mobileControls.joystick.active = false;
+        resetJoystick();
+    }, { passive: false });
+
+    // Camera Touch Area
+    cameraTouchArea.addEventListener('touchstart', (e) => {
+        // Don't activate camera if touching control elements or UI
+        const target = e.target;
+        if (target.closest('#movementJoystick') || 
+            target.closest('#shootButton') || 
+            target.closest('#jumpButton') ||
+            target.closest('#hud') ||
+            target.closest('#stats') ||
+            target.closest('#startScreen')) {
+            return;
+        }
+        e.preventDefault();
+        if (e.touches.length === 1 && !mobileControls.joystick.active && gameState.gameStarted) {
+            const touch = e.touches[0];
+            mobileControls.camera.active = true;
+            mobileControls.camera.lastX = touch.clientX;
+            mobileControls.camera.lastY = touch.clientY;
+        }
+    }, { passive: false });
+
+    cameraTouchArea.addEventListener('touchmove', (e) => {
+        if (!mobileControls.camera.active || e.touches.length !== 1 || !gameState.gameStarted) return;
+        e.preventDefault();
+        const touch = e.touches[0];
+        const deltaX = touch.clientX - mobileControls.camera.lastX;
+        const deltaY = touch.clientY - mobileControls.camera.lastY;
+        
+        gameState.camera.rotationY -= deltaX * mobileControls.camera.sensitivity;
+        gameState.camera.rotationX -= deltaY * mobileControls.camera.sensitivity;
+        gameState.camera.rotationX = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, gameState.camera.rotationX));
+        
+        mobileControls.camera.lastX = touch.clientX;
+        mobileControls.camera.lastY = touch.clientY;
+    }, { passive: false });
+
+    cameraTouchArea.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        mobileControls.camera.active = false;
+    }, { passive: false });
+
+    cameraTouchArea.addEventListener('touchcancel', (e) => {
+        e.preventDefault();
+        mobileControls.camera.active = false;
+    }, { passive: false });
+
+    // Shoot Button
+    shootButton.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        mobileControls.shoot = true;
+        if (gameState.gameStarted) {
+            isShooting = true;
+        }
+    }, { passive: false });
+
+    shootButton.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        mobileControls.shoot = false;
+        isShooting = false;
+    }, { passive: false });
+
+    shootButton.addEventListener('touchcancel', (e) => {
+        e.preventDefault();
+        mobileControls.shoot = false;
+        isShooting = false;
+    }, { passive: false });
+
+    // Jump Button
+    jumpButton.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        mobileControls.jump = true;
+        if (gameState.gameStarted && gameState.player.onGround) {
+            gameState.player.velocity.y = gameState.player.jumpForce;
+            gameState.player.onGround = false;
+        }
+    }, { passive: false });
+
+    jumpButton.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        mobileControls.jump = false;
+    }, { passive: false });
+
+    jumpButton.addEventListener('touchcancel', (e) => {
+        e.preventDefault();
+        mobileControls.jump = false;
+    }, { passive: false });
+
+    // Prevent default touch behaviors
+    document.addEventListener('touchmove', (e) => {
+        // Allow touch moves on control elements
+        if (e.target.closest('#mobileControls')) {
+            return;
+        }
+        // Prevent scrolling on game area
+        if (gameState.gameStarted) {
+            e.preventDefault();
+        }
+    }, { passive: false });
+
+    document.addEventListener('touchstart', (e) => {
+        if (gameState.gameStarted && !e.target.closest('#mobileControls') && !e.target.closest('#ui')) {
+            e.preventDefault();
+        }
+    }, { passive: false });
+}
+
+function updateJoystick() {
+    if (!mobileControls.joystick.active || !mobileControls.joystick.baseRect) return;
+    
+    const rect = mobileControls.joystick.baseRect;
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    
+    const deltaX = mobileControls.joystick.currentX - centerX;
+    const deltaY = mobileControls.joystick.currentY - centerY;
+    
+    const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+    const maxDistance = rect.width / 2 - 25; // Account for knob radius
+    
+    const angle = Math.atan2(deltaY, deltaX);
+    const clampedDistance = Math.min(distance, maxDistance);
+    
+    const knobX = Math.cos(angle) * clampedDistance;
+    const knobY = Math.sin(angle) * clampedDistance;
+    
+    if (mobileControls.joystick.knobElement) {
+        mobileControls.joystick.knobElement.style.transform = `translate(calc(-50% + ${knobX}px), calc(-50% + ${knobY}px))`;
+    }
+    
+    // Update movement direction
+    const normalizedX = clampedDistance > 0 ? deltaX / maxDistance : 0;
+    const normalizedY = clampedDistance > 0 ? deltaY / maxDistance : 0;
+    
+    // Store joystick input for movement
+    gameState.mobileJoystick = {
+        x: Math.max(-1, Math.min(1, normalizedX)),
+        y: Math.max(-1, Math.min(1, normalizedY))
+    };
+}
+
+function resetJoystick() {
+    if (mobileControls.joystick.knobElement) {
+        mobileControls.joystick.knobElement.style.transform = 'translate(-50%, -50%)';
+    }
+    gameState.mobileJoystick = { x: 0, y: 0 };
+}
+
+// Initialize mobile controls when DOM is ready
+function setupMobileControls() {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(initMobileControls, 100);
+        });
+    } else {
+        setTimeout(initMobileControls, 100);
+    }
+}
+
+setupMobileControls();
 
 // Collision detection
 function checkCollisions() {
@@ -587,10 +831,20 @@ document.getElementById('startButton').addEventListener('click', () => {
     document.getElementById('startScreen').style.display = 'none';
     gameState.gameStarted = true;
     spawnEnemies(5);
-    renderer.domElement.requestPointerLock();
+    
+    // Only request pointer lock on desktop
+    if (!isMobile) {
+        renderer.domElement.requestPointerLock();
+    }
+    
     const crosshair = document.getElementById('crosshair');
     if (crosshair) {
         crosshair.style.display = 'block';
+    }
+    
+    // Initialize mobile controls if on mobile
+    if (isMobile) {
+        initMobileControls();
     }
 });
 
@@ -608,7 +862,7 @@ function animate() {
     const delta = clock.getDelta();
     
     // Shooting
-    if (isShooting && gameState.pointerLocked) {
+    if (isShooting && (gameState.pointerLocked || isMobile)) {
         shootPaint();
     }
     if (shootCooldown > 0) {
@@ -618,10 +872,16 @@ function animate() {
     // Movement
     const moveDirection = new THREE.Vector3();
 
-    if (gameState.keys['KeyW']) moveDirection.z += 1;
-    if (gameState.keys['KeyS']) moveDirection.z -= 1;
-    if (gameState.keys['KeyA']) moveDirection.x -= 1;
-    if (gameState.keys['KeyD']) moveDirection.x += 1;
+    // Use mobile joystick if available, otherwise use keyboard
+    if (gameState.mobileJoystick && (gameState.mobileJoystick.x !== 0 || gameState.mobileJoystick.y !== 0)) {
+        moveDirection.x = gameState.mobileJoystick.x;
+        moveDirection.z = gameState.mobileJoystick.y;
+    } else {
+        if (gameState.keys['KeyW']) moveDirection.z += 1;
+        if (gameState.keys['KeyS']) moveDirection.z -= 1;
+        if (gameState.keys['KeyA']) moveDirection.x -= 1;
+        if (gameState.keys['KeyD']) moveDirection.x += 1;
+    }
 
     if (moveDirection.length() > 0) {
         moveDirection.normalize();
