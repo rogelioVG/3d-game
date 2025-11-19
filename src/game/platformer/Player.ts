@@ -11,7 +11,7 @@ import type { Platform } from './Platform';
 
 export class Player {
   private engine: Engine;
-  private mesh: THREE.Mesh;
+  private mesh: THREE.Group;
   private indicator: THREE.Mesh;
 
   // Player state
@@ -36,19 +36,67 @@ export class Player {
     this.position = new THREE.Vector3(0, 2, 0);
     this.velocity = new THREE.Vector3(0, 0, 0);
 
-    // Create player mesh (capsule)
-    const playerGeometry = new THREE.CapsuleGeometry(0.5, 1, 8, 16);
-    const playerMaterial = new THREE.MeshStandardMaterial({ color: 0xff6b6b });
-    this.mesh = new THREE.Mesh(playerGeometry, playerMaterial);
+    // Create hamburger player mesh (layered burger)
+    const burgerGroup = new THREE.Group();
+    
+    // Bottom bun (brown)
+    const bottomBunGeometry = new THREE.CylinderGeometry(0.6, 0.6, 0.3, 16);
+    const bunMaterial = new THREE.MeshStandardMaterial({ color: 0xd4a574 });
+    const bottomBun = new THREE.Mesh(bottomBunGeometry, bunMaterial);
+    bottomBun.position.y = -0.5;
+    bottomBun.castShadow = true;
+    burgerGroup.add(bottomBun);
+    
+    // Patty (brown)
+    const pattyGeometry = new THREE.CylinderGeometry(0.55, 0.55, 0.2, 16);
+    const pattyMaterial = new THREE.MeshStandardMaterial({ color: 0x8b4513 });
+    const patty = new THREE.Mesh(pattyGeometry, pattyMaterial);
+    patty.position.y = -0.3;
+    patty.castShadow = true;
+    burgerGroup.add(patty);
+    
+    // Cheese (yellow)
+    const cheeseGeometry = new THREE.CylinderGeometry(0.55, 0.55, 0.1, 16);
+    const cheeseMaterial = new THREE.MeshStandardMaterial({ color: 0xffd700 });
+    const cheese = new THREE.Mesh(cheeseGeometry, cheeseMaterial);
+    cheese.position.y = -0.15;
+    cheese.castShadow = true;
+    burgerGroup.add(cheese);
+    
+    // Lettuce (green)
+    const lettuceGeometry = new THREE.CylinderGeometry(0.6, 0.5, 0.15, 16);
+    const lettuceMaterial = new THREE.MeshStandardMaterial({ color: 0x90ee90 });
+    const lettuce = new THREE.Mesh(lettuceGeometry, lettuceMaterial);
+    lettuce.position.y = -0.05;
+    lettuce.castShadow = true;
+    burgerGroup.add(lettuce);
+    
+    // Tomato (red)
+    const tomatoGeometry = new THREE.CylinderGeometry(0.5, 0.5, 0.1, 16);
+    const tomatoMaterial = new THREE.MeshStandardMaterial({ color: 0xff6347 });
+    const tomato = new THREE.Mesh(tomatoGeometry, tomatoMaterial);
+    tomato.position.y = 0.05;
+    tomato.castShadow = true;
+    burgerGroup.add(tomato);
+    
+    // Top bun (brown, slightly domed)
+    const topBunGeometry = new THREE.CylinderGeometry(0.6, 0.5, 0.3, 16);
+    const topBun = new THREE.Mesh(topBunGeometry, bunMaterial);
+    topBun.position.y = 0.25;
+    topBun.castShadow = true;
+    burgerGroup.add(topBun);
+    
+    this.mesh = burgerGroup;
     this.mesh.castShadow = true;
     engine.scene.add(this.mesh);
 
-    // Create direction indicator (yellow cone)
-    const indicatorGeometry = new THREE.ConeGeometry(0.3, 0.6, 8);
-    const indicatorMaterial = new THREE.MeshStandardMaterial({ color: 0xffff00 });
+    // Create direction indicator (yellow cone) - sesame seed on top bun
+    const indicatorGeometry = new THREE.ConeGeometry(0.15, 0.2, 8);
+    const indicatorMaterial = new THREE.MeshStandardMaterial({ color: 0xf5deb3 });
     this.indicator = new THREE.Mesh(indicatorGeometry, indicatorMaterial);
     this.indicator.rotation.x = Math.PI / 2;
-    this.indicator.position.z = 0.8;
+    this.indicator.position.z = 0.5;
+    this.indicator.position.y = 0.35;
     this.mesh.add(this.indicator);
 
     console.log('[Player] Created');
@@ -197,6 +245,7 @@ export class Player {
   }
 
   private updateMesh(): void {
+    // Update position for Group
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.rotation;
   }
@@ -232,8 +281,17 @@ export class Player {
 
   dispose(): void {
     this.engine.scene.remove(this.mesh);
-    this.mesh.geometry.dispose();
-    (this.mesh.material as THREE.Material).dispose();
+    
+    // Dispose all burger parts
+    this.mesh.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        if (child.material instanceof THREE.Material) {
+          child.material.dispose();
+        }
+      }
+    });
+    
     this.indicator.geometry.dispose();
     (this.indicator.material as THREE.Material).dispose();
     console.log('[Player] Disposed');

@@ -11,12 +11,15 @@ import type { Game } from '../../engine/Types';
 import { Player } from './Player';
 import { Platform } from './Platform';
 import { Dancer } from './Dancer';
+import { Ingredient, type IngredientType } from './Ingredient';
 
 export class PlatformerGame implements Game {
   private engine: Engine;
   private player: Player;
   private platforms: Platform[] = [];
   private dancers: Dancer[] = [];
+  private ingredients: Ingredient[] = [];
+  private collectedIngredients: Set<IngredientType> = new Set();
   private globalTime: number = 0;
 
   constructor(engine: Engine) {
@@ -31,11 +34,17 @@ export class PlatformerGame implements Game {
     // Create platforms
     this.createPlatforms();
 
-    // Create player (center dancer)
+    // Create player (hamburger)
     this.player = new Player(engine);
 
     // Create dancers around the center
     this.createDancers();
+
+    // Create ingredients throughout the map
+    this.createIngredients();
+
+    // Setup UI for ingredient tracking
+    this.setupIngredientUI();
 
     console.log('[PlatformerGame] Initialized');
   }
@@ -135,10 +144,156 @@ export class PlatformerGame implements Game {
 
     // Update player (handles input and movement)
     this.player.update(deltaTime, this.platforms, this.globalTime);
+
+    // Update ingredients
+    const playerPosition = this.player.getPosition();
+    for (const ingredient of this.ingredients) {
+      ingredient.update(deltaTime);
+      if (ingredient.checkCollection(playerPosition)) {
+        this.collectedIngredients.add(ingredient.type);
+        this.updateIngredientUI();
+        this.checkWinCondition();
+      }
+    }
   }
 
   onResize(width: number, height: number): void {
     // Handle resize if needed
+  }
+
+  private createIngredients(): void {
+    // Place one of each ingredient type on various platforms throughout the map
+    // Each ingredient type appears once - collect all 6 types to win!
+    const ingredientPositions: Array<{ x: number; y: number; z: number; type: IngredientType }> = [
+      { x: 5, y: 2, z: 0, type: 'lettuce' },
+      { x: 10, y: 3, z: 5, type: 'cheese' },
+      { x: 0, y: 2.5, z: -8, type: 'bacon' },
+      { x: -8, y: 3.5, z: -5, type: 'tomato' },
+      { x: -5, y: 2, z: 8, type: 'patty' },
+      { x: 8, y: 4, z: -8, type: 'pickles' },
+      // Additional ingredients for more exploration (optional extras)
+      { x: 15, y: 2.5, z: -10, type: 'lettuce' },
+      { x: -15, y: 3, z: 10, type: 'cheese' },
+      { x: -12, y: 4, z: -12, type: 'bacon' },
+      { x: 18, y: 3.5, z: 8, type: 'tomato' },
+      { x: 20, y: 2, z: 15, type: 'patty' },
+      { x: -18, y: 2.5, z: -8, type: 'pickles' },
+      { x: 12, y: 5, z: -15, type: 'lettuce' },
+      { x: -10, y: 2, z: 15, type: 'cheese' },
+      { x: 25, y: 4, z: 0, type: 'bacon' },
+      { x: -20, y: 3.5, z: 5, type: 'tomato' },
+      { x: 8, y: 3, z: 20, type: 'patty' },
+      { x: -8, y: 4.5, z: -18, type: 'pickles' },
+    ];
+
+    for (const pos of ingredientPositions) {
+      const ingredient = new Ingredient(
+        this.engine,
+        new THREE.Vector3(pos.x, pos.y, pos.z),
+        pos.type
+      );
+      this.ingredients.push(ingredient);
+    }
+  }
+
+  private setupIngredientUI(): void {
+    const ingredientUI = document.createElement('div');
+    ingredientUI.id = 'ingredient-ui';
+    ingredientUI.style.cssText = `
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      color: white;
+      background-color: rgba(0, 0, 0, 0.7);
+      padding: 15px;
+      border-radius: 5px;
+      font-size: 14px;
+      min-width: 200px;
+    `;
+    
+    const title = document.createElement('h3');
+    title.textContent = 'Ingredients Collected';
+    title.style.marginTop = '0';
+    title.style.marginBottom = '10px';
+    ingredientUI.appendChild(title);
+    
+    const list = document.createElement('div');
+    list.id = 'ingredient-list';
+    ingredientUI.appendChild(list);
+    
+    document.body.appendChild(ingredientUI);
+    this.updateIngredientUI();
+  }
+
+  private updateIngredientUI(): void {
+    const list = document.getElementById('ingredient-list');
+    if (!list) return;
+
+    const allTypes: IngredientType[] = ['lettuce', 'cheese', 'bacon', 'tomato', 'patty', 'pickles'];
+    const typeNames: Record<IngredientType, string> = {
+      lettuce: '🥬 Lettuce',
+      cheese: '🧀 Cheese',
+      bacon: '🥓 Bacon',
+      tomato: '🍅 Tomato',
+      patty: '🍔 Patty',
+      pickles: '🥒 Pickles',
+    };
+
+    list.innerHTML = '';
+    allTypes.forEach(type => {
+      const item = document.createElement('div');
+      item.style.cssText = `
+        padding: 5px 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      `;
+      
+      const collected = this.collectedIngredients.has(type);
+      item.innerHTML = `
+        <span style="font-size: 20px;">${collected ? '✓' : '○'}</span>
+        <span style="opacity: ${collected ? '1' : '0.5'}; text-decoration: ${collected ? 'line-through' : 'none'}">${typeNames[type]}</span>
+      `;
+      
+      list.appendChild(item);
+    });
+
+    const collectedCount = this.collectedIngredients.size;
+    const totalCount = allTypes.length;
+    const progress = document.createElement('div');
+    progress.style.cssText = 'margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.3); font-weight: bold;';
+    progress.textContent = `Progress: ${collectedCount}/${totalCount}`;
+    list.appendChild(progress);
+  }
+
+  private checkWinCondition(): void {
+    const allTypes: IngredientType[] = ['lettuce', 'cheese', 'bacon', 'tomato', 'patty', 'pickles'];
+    const hasAllTypes = allTypes.every(type => this.collectedIngredients.has(type));
+    
+    if (hasAllTypes && document.getElementById('win-message') === null) {
+      // Show win message
+      const winMessage = document.createElement('div');
+      winMessage.id = 'win-message';
+      winMessage.style.cssText = `
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: white;
+        background-color: rgba(0, 0, 0, 0.9);
+        padding: 30px;
+        border-radius: 10px;
+        font-size: 24px;
+        text-align: center;
+        z-index: 1000;
+      `;
+      winMessage.innerHTML = `
+        <h2>🎉 Congratulations! 🎉</h2>
+        <p>You've collected all the ingredients!</p>
+        <p style="font-size: 18px; margin-top: 20px;">Your hamburger is complete!</p>
+      `;
+      document.body.appendChild(winMessage);
+    }
   }
 
   dispose(): void {
@@ -148,6 +303,9 @@ export class PlatformerGame implements Game {
     }
     for (const dancer of this.dancers) {
       dancer.dispose();
+    }
+    for (const ingredient of this.ingredients) {
+      ingredient.dispose();
     }
     console.log('[PlatformerGame] Disposed');
   }
