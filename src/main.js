@@ -5,24 +5,24 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 const app = document.querySelector('#app')
 
 app.innerHTML = `
-  <canvas id="farm-canvas"></canvas>
+  <canvas id="ranch-canvas"></canvas>
   <section class="hud">
     <div class="hud__header">
-      <h1>Granjita interactiva</h1>
-      <p class="status" data-status>Haz clic en el caballo para montarlo.</p>
+      <h1>Rancho del Desierto de Sonora</h1>
+      <p class="status" data-status>Explora el rancho. Haz clic en un caballo para montarlo.</p>
     </div>
     <p data-tip>Usa el mouse para explorar. Presiona <kbd>Esc</kbd> para bajar del caballo.</p>
     <ul class="actions">
       <li><strong>W / ↑</strong> Avanza</li>
-      <li><strong>S / ↓</strong> Retrocede suave</li>
-      <li><strong>A / ←</strong> Gira a la izquierda</li>
-      <li><strong>D / →</strong> Gira a la derecha</li>
-      <li><strong>Espacio</strong> Galope más rápido</li>
+      <li><strong>S / ↓</strong> Retrocede</li>
+      <li><strong>A / ←</strong> Gira izquierda</li>
+      <li><strong>D / →</strong> Gira derecha</li>
+      <li><strong>Espacio</strong> Galope rápido</li>
     </ul>
   </section>
 `
 
-const canvas = document.getElementById('farm-canvas')
+const canvas = document.getElementById('ranch-canvas')
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -30,8 +30,9 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 renderer.setSize(window.innerWidth, window.innerHeight)
 
 const scene = new THREE.Scene()
-scene.background = new THREE.Color(0x87ceeb)
-scene.fog = new THREE.Fog(0x87ceeb, 45, 160)
+// Cielo del desierto de Sonora - azul claro con tonos cálidos
+scene.background = new THREE.Color(0xd4af7a)
+scene.fog = new THREE.Fog(0xd4af7a, 50, 200)
 
 const camera = new THREE.PerspectiveCamera(
   60,
@@ -39,241 +40,431 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   400
 )
-camera.position.set(25, 18, 25)
+camera.position.set(30, 20, 30)
 
 const controls = new OrbitControls(camera, renderer.domElement)
 controls.target.set(0, 2, 0)
 controls.enableDamping = true
 controls.maxPolarAngle = Math.PI / 2.1
 
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x2f7a0b, 0.85)
+// Iluminación del desierto - sol intenso
+const hemiLight = new THREE.HemisphereLight(0xfff8e1, 0xd4af7a, 0.9)
 scene.add(hemiLight)
 
-const sun = new THREE.DirectionalLight(0xfff4c1, 1.1)
-sun.position.set(35, 50, 20)
+const sun = new THREE.DirectionalLight(0xfff4c1, 1.3)
+sun.position.set(40, 60, 30)
 sun.castShadow = true
 sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.camera.left = -60
-sun.shadow.camera.right = 60
-sun.shadow.camera.top = 60
-sun.shadow.camera.bottom = -60
+sun.shadow.camera.left = -80
+sun.shadow.camera.right = 80
+sun.shadow.camera.top = 80
+sun.shadow.camera.bottom = -80
 scene.add(sun)
 
+// Suelo del desierto - arena y tierra seca
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({ color: 0x6ab04c })
+  new THREE.MeshStandardMaterial({ color: 0xd2b48c, roughness: 0.9 })
 )
 ground.rotation.x = -Math.PI / 2
 ground.receiveShadow = true
 scene.add(ground)
 
-const dirtPath = new THREE.Mesh(
-  new THREE.BoxGeometry(60, 0.2, 6),
-  new THREE.MeshStandardMaterial({ color: 0xc49b63 })
-)
-dirtPath.position.set(0, 0.05, 0)
-dirtPath.receiveShadow = true
-scene.add(dirtPath)
-
-const addField = (x, z, color) => {
-  const field = new THREE.Mesh(
-    new THREE.BoxGeometry(10, 0.4, 16),
-    new THREE.MeshStandardMaterial({ color })
-  )
-  field.position.set(x, 0.2, z)
-  field.receiveShadow = true
-  scene.add(field)
-}
-
-addField(-18, -18, 0xa66a2c)
-addField(-5, -18, 0xc97c38)
-addField(8, -18, 0xa66a2c)
-
-const addTree = (x, z) => {
-  const tree = new THREE.Group()
-
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.6, 0.8, 4, 12),
-    new THREE.MeshStandardMaterial({ color: 0x8b5a2b })
-  )
-  trunk.position.y = 2
-  trunk.castShadow = true
-  trunk.receiveShadow = true
-
-  const leaves = new THREE.Mesh(
-    new THREE.SphereGeometry(2.3, 16, 16),
-    new THREE.MeshStandardMaterial({ color: 0x2e7d32 })
-  )
-  leaves.position.y = 4.3
-  leaves.castShadow = true
-
-  tree.add(trunk)
-  tree.add(leaves)
-  tree.position.set(x, 0, z)
-  scene.add(tree)
-}
-
-;[
-  [-25, 10],
-  [-30, -5],
-  [30, 5],
-  [22, -12],
-  [28, -25],
-  [-15, 25]
-].forEach(([x, z]) => addTree(x, z))
-
-const createFence = (size = 40) => {
-  const fenceGroup = new THREE.Group()
-  const postGeometry = new THREE.BoxGeometry(0.4, 2.8, 0.4)
-  const railGeometry = new THREE.BoxGeometry(size * 2, 0.25, 0.25)
-  const material = new THREE.MeshStandardMaterial({ color: 0xe1c699 })
-
-  for (let i = -size; i <= size; i += 4) {
-    const postFront = new THREE.Mesh(postGeometry, material)
-    postFront.position.set(i, 1.4, size)
-    postFront.castShadow = true
-    fenceGroup.add(postFront)
-
-    const postBack = postFront.clone()
-    postBack.position.z = -size
-    fenceGroup.add(postBack)
-
-    if (i === -size || i === size) {
-      const postLeft = postFront.clone()
-      postLeft.position.set(size, 1.4, i)
-      fenceGroup.add(postLeft)
-
-      const postRight = postFront.clone()
-      postRight.position.set(-size, 1.4, i)
-      fenceGroup.add(postRight)
-    }
-  }
-
-  const frontRail = new THREE.Mesh(railGeometry, material)
-  frontRail.position.set(0, 2.1, size)
-  frontRail.castShadow = true
-  fenceGroup.add(frontRail)
-
-  const backRail = frontRail.clone()
-  backRail.position.z = -size
-  fenceGroup.add(backRail)
-
-  const sideRail = new THREE.Mesh(
-    new THREE.BoxGeometry(0.25, 0.25, size * 2),
-    material
-  )
-  sideRail.position.set(size, 2.1, 0)
-  sideRail.castShadow = true
-  fenceGroup.add(sideRail)
-
-  const sideRailOpp = sideRail.clone()
-  sideRailOpp.position.x = -size
-  fenceGroup.add(sideRailOpp)
-
-  scene.add(fenceGroup)
-}
-
-createFence(32)
-
-const createAnimal = ({ bodyColor, accentColor, scale }) => {
-  const group = new THREE.Group()
-  const matBody = new THREE.MeshStandardMaterial({ color: bodyColor })
-  const matAccent = new THREE.MeshStandardMaterial({
-    color: accentColor ?? bodyColor
-  })
-
+// Cactus dispersos
+const createCactus = (x, z, scale = 1) => {
+  const cactusGroup = new THREE.Group()
+  const cactusMat = new THREE.MeshStandardMaterial({ color: 0x4a7c59 })
+  
+  // Cuerpo principal
   const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.8, 1, 1).scale(scale, scale, scale),
-    matBody
+    new THREE.CylinderGeometry(0.8 * scale, 1 * scale, 3 * scale, 8),
+    cactusMat
   )
-  body.position.y = 0.9 * scale
+  body.position.y = 1.5 * scale
   body.castShadow = true
-  group.add(body)
-
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.8, 0.8, 0.8).scale(scale, scale, scale),
-    matBody
+  cactusGroup.add(body)
+  
+  // Brazos del cactus
+  const arm1 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.4 * scale, 0.5 * scale, 1.5 * scale, 8),
+    cactusMat
   )
-  head.position.set(1.2 * scale, 1.3 * scale, 0)
-  head.castShadow = true
-  group.add(head)
-
-  const snout = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.4, 0.5).scale(scale, scale, scale),
-    matAccent
+  arm1.position.set(1.2 * scale, 2.5 * scale, 0)
+  arm1.rotation.z = -0.3
+  arm1.castShadow = true
+  cactusGroup.add(arm1)
+  
+  const arm2 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.4 * scale, 0.5 * scale, 1.2 * scale, 8),
+    cactusMat
   )
-  snout.position.set(1.55 * scale, 1.1 * scale, 0)
-  snout.castShadow = true
-  group.add(snout)
-
-  const legGeometry = new THREE.BoxGeometry(0.3, 0.8, 0.3).scale(
-    scale,
-    scale,
-    scale
-  )
-  const legMaterial = new THREE.MeshStandardMaterial({ color: 0x4a2f1b })
-  const legOffsets = [
-    [-0.6, 0, -0.3],
-    [0.6, 0, -0.3],
-    [-0.6, 0, 0.3],
-    [0.6, 0, 0.3]
-  ]
-
-  legOffsets.forEach(([x, y, z]) => {
-    const leg = new THREE.Mesh(legGeometry, legMaterial)
-    leg.position.set(x * scale, 0.4 * scale, z * scale)
-    leg.castShadow = true
-    group.add(leg)
-  })
-
-  return group
+  arm2.position.set(-1 * scale, 2.2 * scale, 0.8 * scale)
+  arm2.rotation.z = 0.4
+  arm2.castShadow = true
+  cactusGroup.add(arm2)
+  
+  cactusGroup.position.set(x, 0, z)
+  scene.add(cactusGroup)
+  return cactusGroup
 }
 
-const animals = [
-  { bodyColor: 0xffffff, accentColor: 0xffc0cb, scale: 1, position: [-10, -6] },
-  { bodyColor: 0xf8a5c2, accentColor: 0xffd1dc, scale: 0.9, position: [-6, -9] },
-  { bodyColor: 0xf9f7cf, accentColor: 0xf6e58d, scale: 0.6, position: [4, -5] },
-  { bodyColor: 0xc7ecee, accentColor: 0x95afc0, scale: 0.85, position: [7, -8] }
-]
+// Crear varios cactus
+createCactus(-25, 15, 1.2)
+createCactus(28, -20, 0.9)
+createCactus(-30, -15, 1.1)
+createCactus(22, 18, 0.8)
+createCactus(-18, 25, 1.0)
+createCactus(35, 10, 1.3)
 
-animals.forEach((config) => {
-  const animal = createAnimal(config)
-  animal.position.set(config.position[0], 0, config.position[1])
-  scene.add(animal)
-})
+// Crear vaquero (personaje principal)
+const createCowboy = () => {
+  const cowboy = new THREE.Group()
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdbcb4 })
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0x2c1810 })
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0x8b4513 })
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a })
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x1a0d00 })
+  
+  // Cuerpo
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.8, 1.2, 0.6),
+    shirtMat
+  )
+  body.position.y = 1.2
+  body.castShadow = true
+  cowboy.add(body)
+  
+  // Cabeza
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.4, 16, 16),
+    skinMat
+  )
+  head.position.y = 2.1
+  head.castShadow = true
+  cowboy.add(head)
+  
+  // Sombrero
+  const hatBrim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5, 0.5, 0.1, 16),
+    hatMat
+  )
+  hatBrim.position.y = 2.3
+  hatBrim.castShadow = true
+  cowboy.add(hatBrim)
+  
+  const hatTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.3, 0.4, 0.4, 16),
+    hatMat
+  )
+  hatTop.position.y = 2.6
+  hatTop.castShadow = true
+  cowboy.add(hatTop)
+  
+  // Piernas
+  const leg1 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.25, 0.8, 0.25),
+    pantsMat
+  )
+  leg1.position.set(-0.15, 0.4, 0)
+  leg1.castShadow = true
+  cowboy.add(leg1)
+  
+  const leg2 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.25, 0.8, 0.25),
+    pantsMat
+  )
+  leg2.position.set(0.15, 0.4, 0)
+  leg2.castShadow = true
+  cowboy.add(leg2)
+  
+  // Botas
+  const boot1 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 0.3, 0.4),
+    bootMat
+  )
+  boot1.position.set(-0.15, 0.05, 0.05)
+  boot1.castShadow = true
+  cowboy.add(boot1)
+  
+  const boot2 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 0.3, 0.4),
+    bootMat
+  )
+  boot2.position.set(0.15, 0.05, 0.05)
+  boot2.castShadow = true
+  cowboy.add(boot2)
+  
+  // Brazos
+  const arm1 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.6, 0.2),
+    shirtMat
+  )
+  arm1.position.set(-0.5, 1.1, 0)
+  arm1.castShadow = true
+  cowboy.add(arm1)
+  
+  const arm2 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.6, 0.2),
+    shirtMat
+  )
+  arm2.position.set(0.5, 1.1, 0)
+  arm2.castShadow = true
+  cowboy.add(arm2)
+  
+  return cowboy
+}
 
+const cowboy = createCowboy()
+cowboy.position.set(0, 0, 0)
+scene.add(cowboy)
+
+// Crear corral para las vacas
+const createCorral = (x, z, width, depth) => {
+  const corralGroup = new THREE.Group()
+  const fenceMat = new THREE.MeshStandardMaterial({ color: 0x8b7355 })
+  
+  const postHeight = 2
+  const postWidth = 0.3
+  const railHeight = 1.5
+  const railThickness = 0.15
+  
+  // Postes verticales
+  const postPositions = []
+  const spacing = 2
+  for (let i = -width/2; i <= width/2; i += spacing) {
+    postPositions.push([x + i, z - depth/2])
+    postPositions.push([x + i, z + depth/2])
+  }
+  for (let i = -depth/2; i <= depth/2; i += spacing) {
+    postPositions.push([x - width/2, z + i])
+    postPositions.push([x + width/2, z + i])
+  }
+  
+  postPositions.forEach(([px, pz]) => {
+    const post = new THREE.Mesh(
+      new THREE.BoxGeometry(postWidth, postHeight, postWidth),
+      fenceMat
+    )
+    post.position.set(px, postHeight/2, pz)
+    post.castShadow = true
+    corralGroup.add(post)
+  })
+  
+  // Rieles horizontales
+  const topRail = new THREE.Mesh(
+    new THREE.BoxGeometry(width + postWidth, railThickness, postWidth),
+    fenceMat
+  )
+  topRail.position.set(x, railHeight, z - depth/2)
+  topRail.castShadow = true
+  corralGroup.add(topRail)
+  
+  const bottomRail = topRail.clone()
+  bottomRail.position.z = z + depth/2
+  corralGroup.add(bottomRail)
+  
+  const leftRail = new THREE.Mesh(
+    new THREE.BoxGeometry(postWidth, railThickness, depth + postWidth),
+    fenceMat
+  )
+  leftRail.position.set(x - width/2, railHeight, z)
+  leftRail.castShadow = true
+  corralGroup.add(leftRail)
+  
+  const rightRail = leftRail.clone()
+  rightRail.position.x = x + width/2
+  corralGroup.add(rightRail)
+  
+  scene.add(corralGroup)
+  return corralGroup
+}
+
+const corral = createCorral(-15, -10, 12, 10)
+
+// Crear vacas
+const createCow = () => {
+  const cow = new THREE.Group()
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff })
+  const spotsMat = new THREE.MeshStandardMaterial({ color: 0x000000 })
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xf5f5dc })
+  
+  // Cuerpo
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(2, 1.2, 1.5),
+    bodyMat
+  )
+  body.position.y = 1
+  body.castShadow = true
+  cow.add(body)
+  
+  // Manchas negras
+  const spot1 = new THREE.Mesh(
+    new THREE.SphereGeometry(0.4, 8, 8),
+    spotsMat
+  )
+  spot1.position.set(0.5, 1.2, 0.3)
+  cow.add(spot1)
+  
+  const spot2 = new THREE.Mesh(
+    new THREE.SphereGeometry(0.3, 8, 8),
+    spotsMat
+  )
+  spot2.position.set(-0.6, 1.1, -0.2)
+  cow.add(spot2)
+  
+  // Cabeza
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.8, 0.8, 0.8),
+    headMat
+  )
+  head.position.set(1.3, 1.2, 0)
+  head.castShadow = true
+  cow.add(head)
+  
+  // Orejas
+  const ear1 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.3, 0.1),
+    headMat
+  )
+  ear1.position.set(1.5, 1.4, 0.3)
+  cow.add(ear1)
+  
+  const ear2 = ear1.clone()
+  ear2.position.z = -0.3
+  cow.add(ear2)
+  
+  // Patas
+  const legGeo = new THREE.BoxGeometry(0.25, 0.8, 0.25)
+  const legMat = new THREE.MeshStandardMaterial({ color: 0xffffff })
+  const legPositions = [
+    [-0.7, 0.4, -0.5],
+    [0.7, 0.4, -0.5],
+    [-0.7, 0.4, 0.5],
+    [0.7, 0.4, 0.5]
+  ]
+  
+  legPositions.forEach(([x, y, z]) => {
+    const leg = new THREE.Mesh(legGeo, legMat)
+    leg.position.set(x, y, z)
+    leg.castShadow = true
+    cow.add(leg)
+  })
+  
+  return cow
+}
+
+// Agregar vacas al corral
+const cows = []
+for (let i = 0; i < 4; i++) {
+  const cow = createCow()
+  const angle = (i / 4) * Math.PI * 2
+  const radius = 3
+  cow.position.set(
+    -15 + Math.cos(angle) * radius,
+    0,
+    -10 + Math.sin(angle) * radius
+  )
+  cow.rotation.y = angle + Math.PI / 2
+  scene.add(cow)
+  cows.push(cow)
+}
+
+// Crear establo
+const createStable = (x, z) => {
+  const stableGroup = new THREE.Group()
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b6f47 })
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x654321 })
+  
+  // Paredes
+  const wallWidth = 8
+  const wallDepth = 6
+  const wallHeight = 3
+  
+  const frontWall = new THREE.Mesh(
+    new THREE.BoxGeometry(wallWidth, wallHeight, 0.3),
+    woodMat
+  )
+  frontWall.position.set(x, wallHeight/2, z - wallDepth/2)
+  frontWall.castShadow = true
+  frontWall.receiveShadow = true
+  stableGroup.add(frontWall)
+  
+  const backWall = frontWall.clone()
+  backWall.position.z = z + wallDepth/2
+  stableGroup.add(backWall)
+  
+  const leftWall = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, wallHeight, wallDepth),
+    woodMat
+  )
+  leftWall.position.set(x - wallWidth/2, wallHeight/2, z)
+  leftWall.castShadow = true
+  leftWall.receiveShadow = true
+  stableGroup.add(leftWall)
+  
+  const rightWall = leftWall.clone()
+  rightWall.position.x = x + wallWidth/2
+  stableGroup.add(rightWall)
+  
+  // Techo
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(wallWidth * 0.8, 2, 4),
+    roofMat
+  )
+  roof.rotation.y = Math.PI / 4
+  roof.position.set(x, wallHeight + 1, z)
+  roof.castShadow = true
+  stableGroup.add(roof)
+  
+  // Suelo del establo
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(wallWidth - 0.2, 0.2, wallDepth - 0.2),
+    new THREE.MeshStandardMaterial({ color: 0x6b5b47 })
+  )
+  floor.position.set(x, 0.1, z)
+  floor.receiveShadow = true
+  stableGroup.add(floor)
+  
+  stableGroup.position.set(0, 0, 0)
+  scene.add(stableGroup)
+  return stableGroup
+}
+
+const stable = createStable(15, 5)
+
+// Crear caballos
 const createHorse = () => {
   const group = new THREE.Group()
   const coat = new THREE.MeshStandardMaterial({ color: 0x8d5524 })
   const maneMat = new THREE.MeshStandardMaterial({ color: 0x2f1b0c })
   const saddleMat = new THREE.MeshStandardMaterial({ color: 0x3c3b3d })
-
+  
   const body = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 0.9), coat)
   body.position.y = 1.7
   body.castShadow = true
   group.add(body)
-
+  
   const neck = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.2, 0.7), coat)
   neck.position.set(1.7, 2.2, 0)
   neck.rotation.z = -0.2
   neck.castShadow = true
   group.add(neck)
-
+  
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.6), coat)
   head.position.set(2.4, 2.5, 0)
   head.castShadow = true
   group.add(head)
-
+  
   const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.5), saddleMat)
   muzzle.position.set(2.8, 2.3, 0)
   muzzle.castShadow = true
   group.add(muzzle)
-
+  
   const mane = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 0.8), maneMat)
   mane.position.set(1.1, 2.5, 0)
   mane.castShadow = true
   group.add(mane)
-
+  
   const tail = new THREE.Mesh(
     new THREE.CylinderGeometry(0.15, 0.4, 2, 8),
     maneMat
@@ -282,12 +473,12 @@ const createHorse = () => {
   tail.rotation.x = Math.PI / 10
   tail.castShadow = true
   group.add(tail)
-
+  
   const saddle = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 0.9), saddleMat)
   saddle.position.set(0.2, 2.4, 0)
   saddle.castShadow = true
   group.add(saddle)
-
+  
   const stirrupGeo = new THREE.TorusGeometry(0.2, 0.05, 8, 12)
   const stirrupMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea })
   const stirrupL = new THREE.Mesh(stirrupGeo, stirrupMat)
@@ -297,7 +488,7 @@ const createHorse = () => {
   const stirrupR = stirrupL.clone()
   stirrupR.position.z = -0.55
   group.add(stirrupR)
-
+  
   const legGeometry = new THREE.BoxGeometry(0.35, 1.6, 0.35)
   const legPositions = [
     [1, 0.8, 0.3],
@@ -305,32 +496,189 @@ const createHorse = () => {
     [1, 0.8, -0.3],
     [-0.8, 0.8, -0.3]
   ]
-
+  
   legPositions.forEach(([x, y, z]) => {
     const leg = new THREE.Mesh(legGeometry, coat)
     leg.position.set(x, y, z)
     leg.castShadow = true
     group.add(leg)
   })
-
+  
   group.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = true
       child.receiveShadow = child.receiveShadow ?? false
     }
   })
-
+  
   return group
 }
 
-const horse = createHorse()
-horse.position.set(-4, 0, 4)
-scene.add(horse)
+// Crear varios caballos en el establo
+const horses = []
+const horsePositions = [
+  [12, 5],
+  [18, 5],
+  [15, 2],
+  [15, 8]
+]
+
+horsePositions.forEach(([x, z]) => {
+  const horse = createHorse()
+  horse.position.set(x, 0, z)
+  horse.rotation.y = Math.random() * Math.PI * 2
+  scene.add(horse)
+  horses.push(horse)
+})
+
+// Crear gallinero
+const createChickenCoop = (x, z) => {
+  const coopGroup = new THREE.Group()
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xa0826d })
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x8b4513 })
+  
+  const width = 5
+  const depth = 4
+  const height = 2
+  
+  // Paredes
+  const frontWall = new THREE.Mesh(
+    new THREE.BoxGeometry(width, height, 0.2),
+    woodMat
+  )
+  frontWall.position.set(x, height/2, z - depth/2)
+  frontWall.castShadow = true
+  frontWall.receiveShadow = true
+  coopGroup.add(frontWall)
+  
+  const backWall = frontWall.clone()
+  backWall.position.z = z + depth/2
+  coopGroup.add(backWall)
+  
+  const leftWall = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, height, depth),
+    woodMat
+  )
+  leftWall.position.set(x - width/2, height/2, z)
+  leftWall.castShadow = true
+  leftWall.receiveShadow = true
+  coopGroup.add(leftWall)
+  
+  const rightWall = leftWall.clone()
+  rightWall.position.x = x + width/2
+  coopGroup.add(rightWall)
+  
+  // Techo inclinado
+  const roof = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.5, 0.3, depth + 0.5),
+    roofMat
+  )
+  roof.rotation.x = -0.2
+  roof.position.set(x, height + 0.3, z)
+  roof.castShadow = true
+  coopGroup.add(roof)
+  
+  // Suelo
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(width - 0.2, 0.1, depth - 0.2),
+    new THREE.MeshStandardMaterial({ color: 0x8b7355 })
+  )
+  floor.position.set(x, 0.05, z)
+  floor.receiveShadow = true
+  coopGroup.add(floor)
+  
+  scene.add(coopGroup)
+  return coopGroup
+}
+
+const chickenCoop = createChickenCoop(-15, 10)
+
+// Crear gallinas
+const createChicken = (isChick = false) => {
+  const chicken = new THREE.Group()
+  const scale = isChick ? 0.4 : 1
+  const bodyMat = new THREE.MeshStandardMaterial({ color: isChick ? 0xf4d03f : 0xffffff })
+  const beakMat = new THREE.MeshStandardMaterial({ color: 0xff8c00 })
+  const combMat = new THREE.MeshStandardMaterial({ color: 0xff0000 })
+  
+  // Cuerpo
+  const body = new THREE.Mesh(
+    new THREE.SphereGeometry(0.4 * scale, 12, 12),
+    bodyMat
+  )
+  body.position.y = 0.4 * scale
+  body.castShadow = true
+  chicken.add(body)
+  
+  // Cabeza
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.25 * scale, 12, 12),
+    bodyMat
+  )
+  head.position.set(0.5 * scale, 0.6 * scale, 0)
+  head.castShadow = true
+  chicken.add(head)
+  
+  // Pico
+  const beak = new THREE.Mesh(
+    new THREE.ConeGeometry(0.08 * scale, 0.15 * scale, 8),
+    beakMat
+  )
+  beak.rotation.z = Math.PI / 2
+  beak.position.set(0.7 * scale, 0.6 * scale, 0)
+  chicken.add(beak)
+  
+  // Cresta (solo para gallinas adultas)
+  if (!isChick) {
+    const comb = new THREE.Mesh(
+      new THREE.BoxGeometry(0.2, 0.15, 0.1),
+      combMat
+    )
+    comb.position.set(0.5 * scale, 0.75 * scale, 0)
+    chicken.add(comb)
+  }
+  
+  // Patas
+  const legMat = new THREE.MeshStandardMaterial({ color: 0xff8c00 })
+  const leg1 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05 * scale, 0.05 * scale, 0.3 * scale, 8),
+    legMat
+  )
+  leg1.position.set(-0.15 * scale, 0.15 * scale, 0.1 * scale)
+  leg1.castShadow = true
+  chicken.add(leg1)
+  
+  const leg2 = leg1.clone()
+  leg2.position.set(0.15 * scale, 0.15 * scale, 0.1 * scale)
+  chicken.add(leg2)
+  
+  return chicken
+}
+
+// Agregar gallinas y pollitos al gallinero
+const chickens = []
+const chickenPositions = [
+  [-16, 9],
+  [-14, 9],
+  [-15, 11],
+  [-13, 10.5],
+  [-16.5, 10.5]
+]
+
+chickenPositions.forEach(([x, z], i) => {
+  const isChick = i >= 3 // Los últimos son pollitos
+  const chicken = createChicken(isChick)
+  chicken.position.set(x, 0, z)
+  chicken.rotation.y = Math.random() * Math.PI * 2
+  scene.add(chicken)
+  chickens.push(chicken)
+})
 
 const statusLabel = document.querySelector('[data-status]')
 const tipLabel = document.querySelector('[data-tip]')
 
 let isMounted = false
+let mountedHorse = null
 const pressedKeys = new Set()
 const clock = new THREE.Clock()
 const raycaster = new THREE.Raycaster()
@@ -345,14 +693,15 @@ const updateStatusText = () => {
     statusLabel.textContent = '¡Estás montando! Usa WASD o las flechas para cabalgar.'
     statusLabel.classList.add('status--mounted')
   } else {
-    statusLabel.textContent = 'Haz clic en el caballo para montarlo.'
+    statusLabel.textContent = 'Explora el rancho. Haz clic en un caballo para montarlo.'
     statusLabel.classList.remove('status--mounted')
   }
 }
 
-const mountHorse = () => {
+const mountHorse = (horse) => {
   if (isMounted) return
   isMounted = true
+  mountedHorse = horse
   document.body.classList.add('mounted')
   controls.enabled = false
   updateStatusText()
@@ -362,18 +711,18 @@ const mountHorse = () => {
 const dismountHorse = () => {
   if (!isMounted) return
   isMounted = false
+  mountedHorse = null
   document.body.classList.remove('mounted')
   controls.enabled = true
   updateStatusText()
   if (tipLabel) {
-    tipLabel.textContent =
-      'Explora libremente con el mouse o vuelve a subirte haciendo clic en el caballo.'
+    tipLabel.textContent = 'Explora libremente con el mouse o vuelve a subirte haciendo clic en un caballo.'
   }
 }
 
 updateStatusText()
 
-const clampPosition = (vector, limit = 30) => {
+const clampPosition = (vector, limit = 35) => {
   vector.x = THREE.MathUtils.clamp(vector.x, -limit, limit)
   vector.z = THREE.MathUtils.clamp(vector.z, -limit, limit)
 }
@@ -383,10 +732,14 @@ const handlePointerDown = (event) => {
   pointer.y = -(event.clientY / window.innerHeight) * 2 + 1
 
   raycaster.setFromCamera(pointer, camera)
-  const intersects = raycaster.intersectObject(horse, true)
-
-  if (intersects.length > 0) {
-    mountHorse()
+  
+  // Verificar si se hizo clic en algún caballo
+  for (const horse of horses) {
+    const intersects = raycaster.intersectObject(horse, true)
+    if (intersects.length > 0) {
+      mountHorse(horse)
+      return
+    }
   }
 }
 
@@ -411,7 +764,7 @@ window.addEventListener('keyup', (event) => {
 })
 
 const animateHorse = (delta) => {
-  if (!isMounted) return
+  if (!isMounted || !mountedHorse) return
 
   const turnSpeed = 2.2
   const walkSpeed = 6
@@ -424,9 +777,9 @@ const animateHorse = (delta) => {
   const gallop = pressedKeys.has(' ')
 
   if (left) {
-    horse.rotation.y += turnSpeed * delta
+    mountedHorse.rotation.y += turnSpeed * delta
   } else if (right) {
-    horse.rotation.y -= turnSpeed * delta
+    mountedHorse.rotation.y -= turnSpeed * delta
   }
 
   let moveFactor = 0
@@ -436,28 +789,53 @@ const animateHorse = (delta) => {
   if (moveFactor !== 0) {
     const speed = gallop ? gallopSpeed : walkSpeed
     const direction = new THREE.Vector3(
-      Math.sin(horse.rotation.y),
+      Math.sin(mountedHorse.rotation.y),
       0,
-      Math.cos(horse.rotation.y)
+      Math.cos(mountedHorse.rotation.y)
     )
     direction.multiplyScalar(moveFactor * speed * delta)
-    horse.position.add(direction)
-    clampPosition(horse.position, 28)
+    mountedHorse.position.add(direction)
+    clampPosition(mountedHorse.position, 33)
   }
 
-  const desiredCamera = horse.position
+  const desiredCamera = mountedHorse.position
     .clone()
-    .add(cameraOffset.clone().applyAxisAngle(upAxis, horse.rotation.y))
+    .add(cameraOffset.clone().applyAxisAngle(upAxis, mountedHorse.rotation.y))
 
   camera.position.lerp(desiredCamera, 1 - Math.pow(0.001, delta))
-  const lookTarget = horse.position.clone().add(lookOffset)
+  const lookTarget = mountedHorse.position.clone().add(lookOffset)
   camera.lookAt(lookTarget)
+}
+
+// Animación simple para las vacas
+const animateCows = (delta) => {
+  cows.forEach((cow, index) => {
+    const time = Date.now() * 0.001
+    const baseAngle = (index / cows.length) * Math.PI * 2
+    const radius = 3
+    cow.position.x = -15 + Math.cos(baseAngle + time * 0.1) * radius
+    cow.position.z = -10 + Math.sin(baseAngle + time * 0.1) * radius
+    cow.rotation.y = baseAngle + time * 0.1 + Math.PI / 2
+  })
+}
+
+// Animación simple para las gallinas
+const animateChickens = (delta) => {
+  chickens.forEach((chicken, index) => {
+    const time = Date.now() * 0.001
+    const baseX = chicken.position.x
+    const baseZ = chicken.position.z
+    chicken.position.x = baseX + Math.sin(time * 0.5 + index) * 0.3
+    chicken.position.z = baseZ + Math.cos(time * 0.5 + index) * 0.3
+  })
 }
 
 const animate = () => {
   const delta = clock.getDelta()
   requestAnimationFrame(animate)
   animateHorse(delta)
+  animateCows(delta)
+  animateChickens(delta)
 
   if (!isMounted) {
     controls.update()

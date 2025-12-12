@@ -1,7 +1,7 @@
 :root {
   font-family: 'Space Grotesk', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   color: #fefefe;
-  background: #05070f;
+  background: #d4af7a;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
@@ -15,7 +15,7 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(circle at top, #1f3b73 0%, #08111f 55%, #04060b 100%);
+  background: radial-gradient(circle at top, #f4d03f 0%, #d4af7a 55%, #c9a961 100%);
   color: inherit;
 }
 
@@ -33,7 +33,7 @@ canvas {
   height: 100%;
   display: block;
   cursor: grab;
-  background: #000;
+  background: #d4af7a;
 }
 
 canvas:active {
@@ -47,10 +47,10 @@ canvas:active {
   width: min(360px, calc(100% - 2rem));
   padding: 1.2rem 1.3rem;
   border-radius: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(8, 14, 24, 0.86);
+  border: 1px solid rgba(139, 115, 85, 0.4);
+  background: rgba(139, 115, 85, 0.9);
   backdrop-filter: blur(12px);
-  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
 }
 
 .hud__header {
@@ -63,13 +63,14 @@ canvas:active {
   margin: 0;
   font-size: 1.35rem;
   letter-spacing: 0.01em;
+  color: #fff;
 }
 
 .hud p {
   margin: 0.4rem 0 0;
   font-size: 0.98rem;
   line-height: 1.4;
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.95);
 }
 
 .status {
@@ -94,7 +95,7 @@ canvas:active {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  color: rgba(255, 255, 255, 0.82);
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .actions strong {
@@ -109,14 +110,15 @@ kbd {
   display: inline-block;
   padding: 0.15rem 0.35rem;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.15);
   font-size: 0.85rem;
+  color: #fff;
 }
 
 body.mounted .hud {
-  border-color: rgba(141, 244, 196, 0.4);
-  box-shadow: 0 18px 30px rgba(17, 255, 190, 0.15);
+  border-color: rgba(141, 244, 196, 0.5);
+  box-shadow: 0 18px 30px rgba(17, 255, 190, 0.2);
 }
 
 @media (max-width: 640px) {
